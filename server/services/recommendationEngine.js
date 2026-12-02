@@ -181,7 +181,7 @@ export function computeNextBestAction({
       decisionStep: 1,
       title: 'Complete your 2-minute guided onboarding',
       whyItMatters:
-        'Sharing your academic year, interests, and weekly hours lets CareerPath AI pick the right starting track and pace.',
+        'Sharing your academic year, interests, and weekly hours lets CareerPath pick the right starting track and pace.',
       estimatedTime: '2 minutes',
       expectedOutcome: 'Receive a tailored target role and step-by-step beginner roadmap.',
       whereYouAre: 'Step 1 of 8 · Getting Started',

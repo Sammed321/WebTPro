@@ -234,7 +234,7 @@ router.post(
       today
     );
 
-    await logUserActivity(userId, 'account_created', 'Created CareerPath AI student profile', 15);
+    await logUserActivity(userId, 'account_created', 'Created CareerPath student profile', 15);
     const user = await db.get('SELECT * FROM users WHERE id = ?', userId);
     const token = issueTokenForUser(user);
 

@@ -244,7 +244,7 @@ router.post(
       },
       recommendedActions: actions,
       limitationsNotice:
-        'Grounded purely in your stored CareerPath AI profile, skills, quiz results, projects, and checklists. If a question asks about external company salaries or unlogged personal notes, this deterministic mentor cannot inspect outside data.',
+        'Grounded purely in your stored CareerPath profile, skills, quiz results, projects, and checklists. If a question asks about external company salaries or unlogged personal notes, this deterministic mentor cannot inspect outside data.',
     });
   })
 );

@@ -30,7 +30,7 @@ export function PublicPassportPage() {
           <h1 className="text-xl font-extrabold text-primary">Private or Unavailable Skill Passport</h1>
           <p className="text-sm text-secondary">{error || 'This profile is private or does not exist.'}</p>
           <Link to="/">
-            <Button variant="primary">Visit CareerPath AI</Button>
+            <Button variant="primary">Visit CareerPath</Button>
           </Link>
         </Card>
       </div>

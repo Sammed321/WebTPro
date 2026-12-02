@@ -1,12 +1,12 @@
 {
-  "name": "careerpath-ai",
+  "name": "careerpath",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "engines": {
     "node": "22.x"
   },
-  "description": "CareerPath AI – Interactive Career Roadmap & Skill-Gap Explorer for College Students",
+  "description": "CareerPath – Interactive Career Roadmap & Skill-Gap Explorer for College Students",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c blue,cyan \"node --no-warnings server/index.js\" \"vite\"",
     "dev:api": "node --no-warnings --watch server/index.js",

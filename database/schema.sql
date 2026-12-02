@@ -1,4 +1,4 @@
--- CareerPath AI – PostgreSQL / Supabase Production Schema
+-- CareerPath – PostgreSQL / Supabase Production Schema
 -- Includes all core entities, foreign keys, composite indexes, and Row Level Security (RLS) policies.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";

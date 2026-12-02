@@ -1,6 +1,6 @@
 # Database & Persistence Guide
 
-CareerPath AI supports two storage backends through a unified database repository (`server/db/adapter.js`):
+CareerPath supports two storage backends through a unified database repository (`server/db/adapter.js`):
 
 1. **PostgreSQL / Supabase (Production & Persistent Serverless)** — activated automatically whenever `DATABASE_URL` is configured.
 2. **SQLite (`node:sqlite`, Local Development & CI)** — used automatically when `DATABASE_URL` is unset.

@@ -1,5 +1,5 @@
 -- Migration 001: Production Readiness & Persistence Upgrade (Idempotent PostgreSQL UP)
--- Safe to run multiple times against an existing CareerPath AI PostgreSQL database.
+-- Safe to run multiple times against an existing CareerPath PostgreSQL database.
 
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1,

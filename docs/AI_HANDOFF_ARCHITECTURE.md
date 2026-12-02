@@ -1,11 +1,11 @@
-# CareerPath AI (WebTPro) — Complete Architecture & AI Continuation Handoff
+# CareerPath (WebTPro) — Complete Architecture & AI Continuation Handoff
 
-Use this document to onboard another engineer or AI assistant onto **CareerPath AI (`d:/WebTPro`)** with zero guesswork.
+Use this document to onboard another engineer or AI assistant onto **CareerPath (`d:/WebTPro`)** with zero guesswork.
 
 ---
 
 ## 1. Project Identity & Tech Stack
-- **Application:** CareerPath AI — Interactive Career Roadmap, Skill-Gap Explorer & Evidence-Driven Student Mentor.
+- **Application:** CareerPath — Interactive Career Roadmap, Skill-Gap Explorer & Evidence-Driven Student Mentor.
 - **Runtime / Package Type:** Node.js `22.x` (`"type": "module"`), Express `4.21.2`, Zod `3.24.1`, `pg` (PostgreSQL), `node:sqlite` (SQLite built-in).
 - **Frontend:** React `18.3.1`, TypeScript `5.7.2`, Vite `6.0.6`, Tailwind CSS `3.4.17`, React Router `7.1.1`, React Hook Form, Recharts, Framer Motion, Lucide Icons, Sonner.
 - **Deployment Target:** Vercel (`vercel.json` rewrites `/api/(.*)` -> `/api/index.js` and `/(.*)` -> `/index.html`, build output `dist/`). In standalone Node (`!process.env.VERCEL`), `server/index.js` serves both `/api/*` and static `dist/`.

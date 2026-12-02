@@ -275,7 +275,7 @@ export function LandingPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F9D83D] text-[#171717] shrink-0">
                   <Sparkles className="h-4 w-4" />
                 </span>
-                <span>CareerPath AI</span>
+                <span>CareerPath</span>
               </Link>
             </div>
 
@@ -732,7 +732,7 @@ export function LandingPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
           <div>
             <Badge variant="amber">SAMPLE / DEMO STUDENT STORIES</Badge>
-            <h2 className="mt-2 text-3xl font-extrabold tracking-tight">How Students Use CareerPath AI</h2>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight">How Students Use CareerPath</h2>
           </div>
           <span className="text-xs text-muted">
             Illustrative demo profiles showing typical student workflows.
@@ -801,7 +801,7 @@ export function LandingPage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F9D83D] text-[#171717]">
                 <Sparkles className="h-4 w-4" />
               </span>
-              CareerPath AI
+              CareerPath
             </div>
             <p className="text-xs text-secondary mt-2 max-w-md">
               Guided career discovery, weighted skill-gap analysis, educational roadmaps, and internship preparation

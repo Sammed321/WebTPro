@@ -20,7 +20,7 @@ export function HelpCenterPage() {
         </Badge>
         <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">How Do I Get Started?</h1>
         <p className="text-sm text-secondary mt-1">
-          A clear beginner-friendly guide explaining how CareerPath AI works and what to do at every stage.
+          A clear beginner-friendly guide explaining how CareerPath works and what to do at every stage.
         </p>
       </div>
 

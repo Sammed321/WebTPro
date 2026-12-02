@@ -70,7 +70,7 @@ app.get('/api/health', (_req, res) => {
   const persistence = getPersistenceInfo();
   res.json({
     status: 'ok',
-    service: 'CareerPath AI API',
+    service: 'CareerPath API',
     persistence,
     timestamp: new Date().toISOString(),
   });
@@ -117,7 +117,7 @@ if (!process.env.VERCEL && process.env.DISABLE_AUTO_LISTEN !== '1') {
     .then(() => {
       app.listen(PORT, () => {
         const info = getPersistenceInfo();
-        console.log(`CareerPath AI API listening on http://localhost:${PORT} [${info.engine}]`);
+        console.log(`CareerPath API listening on http://localhost:${PORT} [${info.engine}]`);
       });
     })
     .catch((err) => {

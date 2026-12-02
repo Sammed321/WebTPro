@@ -1,6 +1,6 @@
-# CareerPath AI (WebTPro) — Technical Codebase Audit Report (Phase 1)
+# CareerPath (WebTPro) — Technical Codebase Audit Report (Phase 1)
 
-This audit reflects direct inspection of the CareerPath AI backend (`server/`), SQL schemas (`database/`), and frontend (`src/`). Every finding below cites observed files, line behavior, reproduction steps, and expected production behavior.
+This audit reflects direct inspection of the CareerPath backend (`server/`), SQL schemas (`database/`), and frontend (`src/`). Every finding below cites observed files, line behavior, reproduction steps, and expected production behavior.
 
 ---
 

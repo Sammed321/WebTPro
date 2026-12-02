@@ -24,7 +24,7 @@ export function JourneyPage() {
   const steps = [
     {
       num: 1,
-      title: 'Welcome to CareerPath AI',
+      title: 'Welcome to CareerPath',
       why: 'Start in Guided Mode so every screen focuses on your next best step rather than noisy dashboards.',
       done: true,
       path: '/help',

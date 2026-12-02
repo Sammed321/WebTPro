@@ -81,7 +81,7 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       const loggedInUser = await login(values.email, values.password);
-      toast.success('Welcome back to CareerPath AI!');
+      toast.success('Welcome back to CareerPath!');
       navigate(loggedInUser.onboardingCompleted ? '/dashboard' : '/onboarding');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Login failed');
@@ -184,7 +184,7 @@ export function AuthPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F9D83D] text-[#171717]">
                   <Sparkles className="h-4 w-4" />
                 </span>
-                CareerPath AI
+                CareerPath
               </Link>
               <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
                 <ArrowLeft className="h-4 w-4" /> Home

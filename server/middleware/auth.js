@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { db, safeJsonParse } from '../db/adapter.js';
 import { evaluateAndUnlockAchievements, recordMeaningfulActivity } from '../services/gamificationService.js';
 
-const DEV_FALLBACK_SECRET = 'careerpath-ai-local-dev-secret-change-in-prod';
+const DEV_FALLBACK_SECRET = 'careerpath-local-dev-secret-change-in-prod';
 const PLACEHOLDER_SECRETS = new Set([
   DEV_FALLBACK_SECRET,
   'replace-with-a-long-random-secret-in-production',

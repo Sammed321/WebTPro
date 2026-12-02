@@ -118,7 +118,6 @@ export function BrandMark() {
       </div>
       <div className="leading-tight font-display font-extrabold">
         <span className="text-base tracking-tight text-primary">CareerPath</span>
-        <span className="ml-1 text-xs font-bold text-[#7766D8]">AI</span>
       </div>
     </Link>
   );
@@ -328,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs sm:text-sm text-secondary truncate">
                 <Link to="/dashboard" className="hover:text-primary font-medium hidden sm:inline">
-                  CareerPath AI
+                  CareerPath
                 </Link>
                 {breadcrumbs.map((bc) => (
                   <React.Fragment key={bc.path}>

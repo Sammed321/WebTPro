@@ -36,7 +36,7 @@ export function SettingsPage() {
       a.download = `careerpath-export-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success('Exported your complete CareerPath AI progress JSON.');
+      toast.success('Exported your complete CareerPath progress JSON.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Export failed');
     } finally {
@@ -84,7 +84,7 @@ export function SettingsPage() {
       <Card className="space-y-4">
         <h2 className="text-base font-bold text-primary">Learning Mode</h2>
         <p className="text-xs sm:text-sm text-secondary">
-          Choose how much detail CareerPath AI displays across your dashboard and learning workflows.
+          Choose how much detail CareerPath displays across your dashboard and learning workflows.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-2">

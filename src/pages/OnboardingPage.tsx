@@ -127,7 +127,7 @@ export function OnboardingPage() {
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F9D83D] text-[#171717]">
               <Sparkles className="h-4 w-4" />
             </span>
-            CareerPath AI
+            CareerPath
           </div>
           <Badge variant="yellow">Step {step} of 6</Badge>
         </div>
@@ -321,7 +321,7 @@ export function OnboardingPage() {
           {step === 6 && (
             <div className="space-y-5">
               <Badge variant="emerald">Step 6 · Personalized Summary</Badge>
-              <h2 className="text-2xl font-extrabold text-primary">Your CareerPath AI setup is ready!</h2>
+              <h2 className="text-2xl font-extrabold text-primary">Your CareerPath setup is ready!</h2>
 
               <div className="grid gap-3 sm:grid-cols-2 text-sm">
                 <div className="rounded-2xl border border-borderc bg-canvas/70 p-4">
