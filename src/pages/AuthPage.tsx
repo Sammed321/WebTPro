@@ -92,9 +92,9 @@ export function AuthPage() {
   const handleLoginSubmit = async (values: LoginValues) => {
     setSubmitting(true);
     try {
-      await login(values.email, values.password);
+      const loggedInUser = await login(values.email, values.password);
       toast.success('Welcome back to CareerPath AI!');
-      navigate('/dashboard');
+      navigate(loggedInUser.onboardingCompleted ? '/dashboard' : '/onboarding');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -106,8 +106,8 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       await signup(values);
-      toast.success('Student profile created! Your personalized roadmap is ready.');
-      navigate('/dashboard');
+      toast.success('Account created! Let us customize your learning path.');
+      navigate('/onboarding');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Signup failed');
     } finally {
@@ -139,7 +139,7 @@ export function AuthPage() {
       const res = await loginGoogleDemo(googleEmail, googleName);
       setGoogleOpen(false);
       toast.success(res.notice || 'Signed in with Google preview');
-      navigate('/dashboard');
+      navigate(res.user.onboardingCompleted ? '/dashboard' : '/onboarding');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Google preview sign-in failed');
     } finally {

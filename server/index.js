@@ -12,6 +12,8 @@ import resourcesRoutes from './routes/resources.js';
 import projectsRoutes from './routes/projects.js';
 import internshipRoutes from './routes/internship.js';
 import dashboardRoutes from './routes/dashboard.js';
+import skillsRoutes from './routes/skills.js';
+import plannerRoutes from './routes/planner.js';
 
 seedDatabase();
 
@@ -37,6 +39,8 @@ app.use('/api/resources', resourcesRoutes);
 app.use('/api/projects', projectsRoutes);
 app.use('/api/internship', internshipRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/skills', skillsRoutes);
+app.use('/api/planner', plannerRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found' });

@@ -1,14 +1,22 @@
 import type {
+  CareerGuide,
   CareerRole,
   DashboardData,
   InternshipCenterData,
+  LearningMode,
   LearningResource,
+  NextBestAction,
   PersonalizedRoadmap,
   ReadinessResult,
   RecommendationBundle,
   RecommendedProject,
+  SkillCurriculum,
+  SkillLibrarySummary,
   SkillStatus,
   User,
+  ValidationTier,
+  WeeklyPlannerData,
+  WeeklyPlannerTask,
 } from '../types';
 
 const TOKEN_KEY = 'careerpath_auth_token';
@@ -94,10 +102,42 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(payload),
       }),
+    saveOnboarding: (payload: {
+      name?: string;
+      college?: string;
+      academicYear?: string;
+      graduationYear?: string;
+      department?: string;
+      experienceLevel?: string;
+      interests?: string[];
+      weeklyHours?: number;
+      careerGoal?: string;
+      activeRoleId?: string;
+      complete?: boolean;
+    }) =>
+      request<{
+        user: User;
+        recommendation: {
+          roleId: string;
+          roleName: string;
+          difficulty: string;
+          estimatedDuration: string;
+          reason: string;
+        };
+      }>('/auth/onboarding', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    setLearningMode: (learningMode: LearningMode) =>
+      request<{ user: User }>('/auth/mode', {
+        method: 'PATCH',
+        body: JSON.stringify({ learningMode }),
+      }),
   },
   roles: {
     list: () => request<{ roles: CareerRole[] }>('/roles'),
-    get: (id: string) => request<{ role: CareerRole; projects: RecommendedProject[] }>(`/roles/${id}`),
+    get: (id: string) =>
+      request<{ role: CareerRole; guide: CareerGuide | null; projects: RecommendedProject[] }>(`/roles/${id}`),
     compare: (roleA: string, roleB: string) =>
       request<{
         roleA: CareerRole;
@@ -111,6 +151,93 @@ export const api = {
         };
       }>(`/roles/compare?roleA=${encodeURIComponent(roleA)}&roleB=${encodeURIComponent(roleB)}`),
   },
+  skills: {
+    list: (params?: { roleId?: string; category?: string; q?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.roleId) qs.set('roleId', params.roleId);
+      if (params?.category) qs.set('category', params.category);
+      if (params?.q) qs.set('q', params.q);
+      const qStr = qs.toString();
+      return request<{ skills: SkillLibrarySummary[] }>(`/skills${qStr ? `?${qStr}` : ''}`);
+    },
+    get: (skillId: string) =>
+      request<{
+        curriculum: SkillCurriculum;
+        userProgress: {
+          status: SkillStatus;
+          validationTier: ValidationTier;
+          quizScore: number | null;
+          practicalDone: boolean;
+          miniProjectDone: boolean;
+          evidenceNote: string;
+        };
+      }>(`/skills/${skillId}`),
+    verifyQuiz: (skillId: string, answers: number[]) =>
+      request<{
+        passed: boolean;
+        scorePercent: number;
+        correctCount: number;
+        totalQuestions: number;
+        validationTier: ValidationTier;
+        status: SkillStatus;
+        results: Array<{
+          index: number;
+          selected: number;
+          correctIndex: number;
+          isCorrect: boolean;
+          explanation: string;
+        }>;
+      }>(`/skills/${skillId}/verify-quiz`, {
+        method: 'POST',
+        body: JSON.stringify({ answers }),
+      }),
+    updateEvidence: (
+      skillId: string,
+      payload: { practicalDone?: boolean; miniProjectDone?: boolean; evidenceNote?: string; status?: SkillStatus }
+    ) =>
+      request<{
+        status: SkillStatus;
+        validationTier: ValidationTier;
+        quizScore: number | null;
+        practicalDone: boolean;
+        miniProjectDone: boolean;
+        evidenceNote: string;
+      }>(`/skills/${skillId}/evidence`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+  },
+  planner: {
+    get: () => request<WeeklyPlannerData>('/planner'),
+    autoGenerate: () => request<WeeklyPlannerData>('/planner/auto-generate', { method: 'POST' }),
+    createTask: (payload: {
+      dayOfWeek: WeeklyPlannerTask['dayOfWeek'];
+      title: string;
+      skillName?: string;
+      durationMinutes: number;
+      deadline?: string;
+      taskType: WeeklyPlannerTask['taskType'];
+    }) =>
+      request<WeeklyPlannerData>('/planner/tasks', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    updateTask: (
+      taskId: string,
+      payload: Partial<{
+        dayOfWeek: WeeklyPlannerTask['dayOfWeek'];
+        title: string;
+        durationMinutes: number;
+        deadline: string;
+        completed: boolean;
+      }>
+    ) =>
+      request<WeeklyPlannerData>(`/planner/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    deleteTask: (taskId: string) => request<WeeklyPlannerData>(`/planner/tasks/${taskId}`, { method: 'DELETE' }),
+  },
   dashboard: {
     get: () => request<DashboardData>('/dashboard'),
   },
@@ -120,12 +247,14 @@ export const api = {
         role: { id: string; roleName: string; category: string; difficulty: string; estimatedDuration: string };
         readiness: ReadinessResult;
         recommendations: RecommendationBundle;
+        nextBestAction: NextBestAction;
       }>(roleId ? `/assessment?roleId=${encodeURIComponent(roleId)}` : '/assessment'),
     updateSkill: (skillId: string, status: SkillStatus) =>
       request<{
         role: { id: string; roleName: string };
         readiness: ReadinessResult;
         recommendations: RecommendationBundle;
+        nextBestAction: NextBestAction;
       }>('/assessment/skill', {
         method: 'PUT',
         body: JSON.stringify({ skillId, status }),
@@ -135,6 +264,7 @@ export const api = {
         role: { id: string; roleName: string };
         readiness: ReadinessResult;
         recommendations: RecommendationBundle;
+        nextBestAction: NextBestAction;
       }>('/assessment/bulk', {
         method: 'PUT',
         body: JSON.stringify({ updates }),

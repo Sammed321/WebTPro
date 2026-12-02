@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
-import type { User } from '../types';
+import type { LearningMode, User } from '../types';
 
 interface AuthContextValue {
   user: User | null;
@@ -10,6 +10,8 @@ interface AuthContextValue {
   loginDemo: () => Promise<User>;
   loginGoogleDemo: (email: string, name: string) => Promise<{ user: User; notice?: string }>;
   updateProfile: (payload: Partial<User>) => Promise<User>;
+  setLearningMode: (mode: LearningMode) => Promise<User>;
+  setUserDirect: (user: User) => void;
   refreshUser: () => Promise<void>;
   logout: () => void;
 }
@@ -76,6 +78,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
+  const setLearningMode = async (mode: LearningMode) => {
+    const res = await api.auth.setLearningMode(mode);
+    setUser(res.user);
+    return res.user;
+  };
+
+  const setUserDirect = (nextUser: User) => {
+    setUser(nextUser);
+  };
+
   const logout = () => {
     setStoredToken(null);
     setUser(null);
@@ -91,6 +103,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginDemo,
         loginGoogleDemo,
         updateProfile,
+        setLearningMode,
+        setUserDirect,
         refreshUser,
         logout,
       }}

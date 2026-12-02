@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   ArrowRight,
@@ -268,9 +268,14 @@ export function RolesExplorerPage() {
                 </div>
 
                 <div className="mt-5 pt-4 border-t border-borderc flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setSelectedRole(role)}>
-                      Details
+                  <div className="flex items-center gap-1.5">
+                    <Link to={`/roles/${role.id}`}>
+                      <Button variant="outline" size="sm">
+                        Full Guide
+                      </Button>
+                    </Link>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedRole(role)}>
+                      Quick View
                     </Button>
                     <Button
                       variant={isCompared ? 'secondary' : 'ghost'}

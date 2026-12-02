@@ -173,6 +173,21 @@ export function initSchema() {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS weekly_planner_tasks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day_of_week TEXT NOT NULL,
+      title TEXT NOT NULL,
+      skill_name TEXT NOT NULL DEFAULT '',
+      duration_minutes INTEGER NOT NULL DEFAULT 45,
+      deadline TEXT NOT NULL DEFAULT '',
+      completed INTEGER NOT NULL DEFAULT 0,
+      task_type TEXT NOT NULL DEFAULT 'study',
+      sequence_order INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_skills_role ON skills(role_id);
     CREATE INDEX IF NOT EXISTS idx_user_skills_user ON user_skills(user_id);
     CREATE INDEX IF NOT EXISTS idx_roadmaps_user_role ON roadmaps(user_id, role_id);
@@ -180,7 +195,28 @@ export function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_resources_role ON resources(role_id, category);
     CREATE INDEX IF NOT EXISTS idx_projects_role ON projects(role_id, difficulty);
     CREATE INDEX IF NOT EXISTS idx_activity_user_date ON user_activity(user_id, activity_date);
+    CREATE INDEX IF NOT EXISTS idx_planner_user_day ON weekly_planner_tasks(user_id, day_of_week);
   `);
+
+  ensureColumn('users', 'graduation_year', "TEXT NOT NULL DEFAULT '2028'");
+  ensureColumn('users', 'experience_level', "TEXT NOT NULL DEFAULT 'Complete beginner'");
+  ensureColumn('users', 'interests', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn('users', 'career_goal', "TEXT NOT NULL DEFAULT 'Get my first internship'");
+  ensureColumn('users', 'learning_mode', "TEXT NOT NULL DEFAULT 'guided'");
+  ensureColumn('users', 'onboarding_completed', 'INTEGER NOT NULL DEFAULT 0');
+
+  ensureColumn('user_skills', 'validation_tier', "TEXT NOT NULL DEFAULT 'self_reported'");
+  ensureColumn('user_skills', 'quiz_score', 'INTEGER');
+  ensureColumn('user_skills', 'practical_done', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('user_skills', 'mini_project_done', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('user_skills', 'evidence_note', "TEXT NOT NULL DEFAULT ''");
+}
+
+function ensureColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
 }
 
 export function hashPassword(password) {

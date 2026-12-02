@@ -13,7 +13,7 @@ export function getReadinessLevel(score) {
   return 'Strongly Prepared';
 }
 
-export function computeReadiness(skills, userSkillMap = {}) {
+export function computeReadiness(skills, userSkillMap = {}, userEvidenceMap = {}) {
   let weightedSum = 0;
   let totalWeight = 0;
   let completedCount = 0;
@@ -21,6 +21,8 @@ export function computeReadiness(skills, userSkillMap = {}) {
   let familiarCount = 0;
   let notStartedCount = 0;
   let remainingHours = 0;
+  let assessmentVerifiedCount = 0;
+  let projectDemonstratedCount = 0;
 
   const categoryAccumulator = new Map();
   const criticalMissingSkills = [];
@@ -28,6 +30,13 @@ export function computeReadiness(skills, userSkillMap = {}) {
 
   for (const sk of skills) {
     const status = userSkillMap[sk.id] || 'Not Started';
+    const evidence = userEvidenceMap[sk.id] || {
+      validationTier: 'self_reported',
+      quizScore: null,
+      practicalDone: false,
+      miniProjectDone: false,
+      evidenceNote: '',
+    };
     const proficiencyFactor = PROFICIENCY_WEIGHTS[status] ?? 0;
     const weight = Number(sk.importanceWeight ?? sk.importance_weight ?? 1);
     const estHours = Number(sk.estimatedHours ?? sk.estimated_hours ?? 10);
@@ -40,6 +49,9 @@ export function computeReadiness(skills, userSkillMap = {}) {
     else if (status === 'Familiar') familiarCount += 1;
     else if (status === 'Currently Learning') learningCount += 1;
     else notStartedCount += 1;
+
+    if (evidence.validationTier === 'assessment_verified') assessmentVerifiedCount += 1;
+    if (evidence.validationTier === 'project_demonstrated') projectDemonstratedCount += 1;
 
     const importanceLevel = sk.importanceLevel ?? sk.importance_level;
     if (importanceLevel === 'Essential' && status !== 'Proficient') {
@@ -87,6 +99,11 @@ export function computeReadiness(skills, userSkillMap = {}) {
       sequenceOrder: sk.sequenceOrder ?? sk.sequence_order,
       status,
       proficiencyPercent: Math.round(proficiencyFactor * 100),
+      validationTier: evidence.validationTier,
+      quizScore: evidence.quizScore,
+      practicalDone: evidence.practicalDone,
+      miniProjectDone: evidence.miniProjectDone,
+      evidenceNote: evidence.evidenceNote,
     });
   }
 
@@ -119,6 +136,8 @@ export function computeReadiness(skills, userSkillMap = {}) {
       learning: learningCount,
       notStarted: notStartedCount,
       remaining: skills.length - completedCount,
+      assessmentVerified: assessmentVerifiedCount,
+      projectDemonstrated: projectDemonstratedCount,
     },
     remainingHours,
     categories,

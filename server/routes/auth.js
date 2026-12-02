@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { db, hashPassword, verifyPassword } from '../db/sqlite.js';
+import { db, hashPassword, verifyPassword, safeJsonParse } from '../db/sqlite.js';
 import { validateBody } from '../middleware/validate.js';
 import { requireAuth, sanitizeUser, issueTokenForUser, logUserActivity } from '../middleware/auth.js';
+import { generateBalancedWeeklyTasks } from './planner.js';
 
 const router = express.Router();
 
@@ -43,11 +44,105 @@ const profileUpdateSchema = z.object({
   name: z.string().trim().min(2).optional(),
   college: z.string().trim().min(1).optional(),
   academicYear: z.enum(['1st Year', '2nd Year', '3rd Year', '4th Year']).optional(),
+  graduationYear: z.string().trim().min(4).max(10).optional(),
   department: z.string().trim().min(1).optional(),
   preferredDomain: z.string().trim().min(1).optional(),
+  experienceLevel: z.string().trim().optional(),
+  interests: z.array(z.string()).optional(),
+  careerGoal: z.string().trim().optional(),
+  learningMode: z.enum(['guided', 'advanced']).optional(),
+  onboardingCompleted: z.boolean().optional(),
   weeklyHours: z.coerce.number().int().min(3).max(60).optional(),
   activeRoleId: z.string().trim().min(1).optional(),
 });
+
+const onboardingSchema = z.object({
+  name: z.string().trim().min(2).optional(),
+  college: z.string().trim().optional(),
+  academicYear: z.enum(['1st Year', '2nd Year', '3rd Year', '4th Year']).optional(),
+  graduationYear: z.string().trim().optional(),
+  department: z.string().trim().optional(),
+  experienceLevel: z.string().trim().optional(),
+  interests: z.array(z.string()).optional(),
+  weeklyHours: z.coerce.number().int().min(3).max(60).optional(),
+  careerGoal: z.string().trim().optional(),
+  activeRoleId: z.string().trim().optional(),
+  complete: z.boolean().optional(),
+});
+
+const modeSchema = z.object({
+  learningMode: z.enum(['guided', 'advanced']),
+});
+
+function recommendRoleFromOnboarding({ interests = [], experienceLevel = '', careerGoal = '' }) {
+  const ints = interests.map((i) => i.toLowerCase());
+  const isCompleteBeginner = experienceLevel.toLowerCase().includes('beginner');
+
+  if (ints.includes('ui/ux design')) {
+    return {
+      roleId: 'ui-ux-designer',
+      reason: 'Selected based on your interest in UI/UX Design — beginner-friendly entry with clear Figma & case study steps.',
+    };
+  }
+  if (ints.includes('cybersecurity')) {
+    return {
+      roleId: 'cybersecurity-analyst',
+      reason: 'Aligned with your Cybersecurity interest, starting with TCP/IP networking, Linux, and OWASP labs.',
+    };
+  }
+  if (ints.includes('app development')) {
+    return {
+      roleId: 'android-developer',
+      reason: 'Matched to App Development using modern Kotlin and Jetpack Compose.',
+    };
+  }
+  if (ints.includes('devops')) {
+    return {
+      roleId: 'devops-engineer',
+      reason: 'Matched to DevOps Engineering starting from Linux, Git workflows, Docker, and CI/CD.',
+    };
+  }
+  if (ints.includes('cloud computing')) {
+    return {
+      roleId: 'cloud-engineer',
+      reason: 'Matched to Cloud Engineering covering Linux, VPC networking, IAM, and containers.',
+    };
+  }
+  if (ints.includes('artificial intelligence') || ints.includes('machine learning') || ints.includes('data science')) {
+    if (isCompleteBeginner && ints.includes('data science')) {
+      return {
+        roleId: 'data-analyst',
+        reason: 'Since you selected Data Science as a beginner, starting with Data Analyst (SQL, Python, Statistics) gives you an internship-ready foundation faster.',
+      };
+    }
+    return {
+      roleId: ints.includes('data science') && !ints.includes('artificial intelligence') ? 'data-scientist' : 'ai-ml-engineer',
+      reason: 'Matched to your AI/ML & Data interests, starting cleanly with Python, NumPy/Pandas, and Math foundations.',
+    };
+  }
+  if (ints.includes('web development')) {
+    if (isCompleteBeginner) {
+      return {
+        roleId: 'frontend-developer',
+        reason: 'For complete beginners interested in Web Development, Frontend Developer starts cleanly with HTML, CSS, and JavaScript before backend complexity.',
+      };
+    }
+    return {
+      roleId: 'fullstack-web-developer',
+      reason: 'Great match for your Web Development interest and existing programming comfort.',
+    };
+  }
+  if (careerGoal.toLowerCase().includes('placement')) {
+    return {
+      roleId: 'software-development-engineer',
+      reason: 'Aligned with placement preparation — combining DSA, OOP, DBMS, and core engineering.',
+    };
+  }
+  return {
+    roleId: 'fullstack-web-developer',
+    reason: 'Versatile all-around path covering frontend, backend, databases, and core CS fundamentals.',
+  };
+}
 
 function inferDefaultRoleFromDomain(domain = '') {
   const d = domain.toLowerCase();
@@ -244,8 +339,14 @@ router.patch('/profile', requireAuth, validateBody(profileUpdateSchema), (req, r
       name = ?,
       college = ?,
       academic_year = ?,
+      graduation_year = ?,
       department = ?,
       preferred_domain = ?,
+      experience_level = ?,
+      interests = ?,
+      career_goal = ?,
+      learning_mode = ?,
+      onboarding_completed = ?,
       weekly_hours = ?,
       active_role_id = ?,
       updated_at = datetime('now')
@@ -254,8 +355,14 @@ router.patch('/profile', requireAuth, validateBody(profileUpdateSchema), (req, r
     data.name ?? current.name,
     data.college ?? current.college,
     data.academicYear ?? current.academic_year,
+    data.graduationYear ?? current.graduation_year ?? '2028',
     data.department ?? current.department,
     data.preferredDomain ?? current.preferred_domain,
+    data.experienceLevel ?? current.experience_level ?? 'Complete beginner',
+    data.interests ? JSON.stringify(data.interests) : current.interests ?? '[]',
+    data.careerGoal ?? current.career_goal ?? 'Get my first internship',
+    data.learningMode ?? current.learning_mode ?? 'guided',
+    data.onboardingCompleted !== undefined ? (data.onboardingCompleted ? 1 : 0) : current.onboarding_completed,
     data.weeklyHours ?? current.weekly_hours,
     data.activeRoleId ?? current.active_role_id,
     current.id
@@ -267,6 +374,86 @@ router.patch('/profile', requireAuth, validateBody(profileUpdateSchema), (req, r
   }
 
   const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(current.id);
+  res.json({ user: sanitizeUser(updated) });
+});
+
+router.patch('/onboarding', requireAuth, validateBody(onboardingSchema), (req, res) => {
+  const data = req.validatedBody;
+  const current = req.user;
+
+  const nextInterests = data.interests ?? safeJsonParse(current.interests, []);
+  const nextExp = data.experienceLevel ?? current.experience_level ?? 'Complete beginner';
+  const nextGoal = data.careerGoal ?? current.career_goal ?? 'Get my first internship';
+  const recommendation = recommendRoleFromOnboarding({
+    interests: nextInterests,
+    experienceLevel: nextExp,
+    careerGoal: nextGoal,
+  });
+
+  const nextRoleId = data.activeRoleId || (data.complete ? recommendation.roleId : current.active_role_id);
+  const nextOnboardingDone = data.complete ? 1 : current.onboarding_completed;
+
+  db.prepare(`
+    UPDATE users SET
+      name = ?,
+      college = ?,
+      academic_year = ?,
+      graduation_year = ?,
+      department = ?,
+      experience_level = ?,
+      interests = ?,
+      weekly_hours = ?,
+      career_goal = ?,
+      active_role_id = ?,
+      preferred_domain = ?,
+      onboarding_completed = ?,
+      updated_at = datetime('now')
+    WHERE id = ?
+  `).run(
+    data.name ?? current.name,
+    data.college ?? current.college,
+    data.academicYear ?? current.academic_year,
+    data.graduationYear ?? current.graduation_year ?? '2028',
+    data.department ?? current.department,
+    nextExp,
+    JSON.stringify(nextInterests),
+    data.weeklyHours ?? current.weekly_hours,
+    nextGoal,
+    nextRoleId,
+    nextInterests[0] || current.preferred_domain,
+    nextOnboardingDone,
+    current.id
+  );
+
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(current.id);
+
+  if (data.complete) {
+    generateBalancedWeeklyTasks(updated);
+    logUserActivity(current.id, 'onboarding_complete', `Completed guided onboarding (${nextRoleId})`, 15);
+  }
+
+  const recRole = db.prepare('SELECT id, role_name, difficulty, estimated_duration FROM career_roles WHERE id = ?').get(
+    recommendation.roleId
+  );
+
+  res.json({
+    user: sanitizeUser(updated),
+    recommendation: {
+      roleId: recRole?.id || recommendation.roleId,
+      roleName: recRole?.role_name || 'Full Stack Web Developer',
+      difficulty: recRole?.difficulty || 'Beginner-Friendly',
+      estimatedDuration: recRole?.estimated_duration || '4–6 months',
+      reason: recommendation.reason,
+    },
+  });
+});
+
+router.patch('/mode', requireAuth, validateBody(modeSchema), (req, res) => {
+  db.prepare("UPDATE users SET learning_mode = ?, updated_at = datetime('now') WHERE id = ?").run(
+    req.validatedBody.learningMode,
+    req.user.id
+  );
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: sanitizeUser(updated) });
 });
 

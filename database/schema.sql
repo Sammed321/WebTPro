@@ -14,8 +14,14 @@ CREATE TABLE IF NOT EXISTS public.users (
   is_demo BOOLEAN NOT NULL DEFAULT FALSE,
   college TEXT NOT NULL DEFAULT '',
   academic_year TEXT NOT NULL DEFAULT '1st Year',
+  graduation_year TEXT NOT NULL DEFAULT '2028',
   department TEXT NOT NULL DEFAULT '',
   preferred_domain TEXT NOT NULL DEFAULT '',
+  experience_level TEXT NOT NULL DEFAULT 'Complete beginner',
+  interests JSONB NOT NULL DEFAULT '[]'::jsonb,
+  career_goal TEXT NOT NULL DEFAULT 'Get my first internship',
+  learning_mode TEXT NOT NULL DEFAULT 'guided' CHECK (learning_mode IN ('guided', 'advanced')),
+  onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
   weekly_hours INTEGER NOT NULL DEFAULT 10 CHECK (weekly_hours >= 1 AND weekly_hours <= 60),
   active_role_id TEXT,
   streak_count INTEGER NOT NULL DEFAULT 0,
@@ -62,6 +68,12 @@ CREATE TABLE IF NOT EXISTS public.user_skills (
   skill_id TEXT NOT NULL REFERENCES public.skills(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'Not Started'
     CHECK (status IN ('Not Started', 'Currently Learning', 'Familiar', 'Proficient')),
+  validation_tier TEXT NOT NULL DEFAULT 'self_reported'
+    CHECK (validation_tier IN ('self_reported', 'assessment_verified', 'project_demonstrated')),
+  quiz_score INTEGER,
+  practical_done BOOLEAN NOT NULL DEFAULT FALSE,
+  mini_project_done BOOLEAN NOT NULL DEFAULT FALSE,
+  evidence_note TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (user_id, skill_id)
 );

@@ -2,24 +2,28 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
+  BookOpen,
   Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   ExternalLink,
+  FolderGit2,
   Lock,
   Map,
+  Play,
   Sparkles,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { PersonalizedRoadmap, RoadmapMilestone } from '../types';
-import { Badge, Button, Card, PageLoader } from '../components/ui/Primitives';
+import { Badge, Button, Card, Modal, PageLoader } from '../components/ui/Primitives';
 
 export function RoadmapPage() {
   const [roadmap, setRoadmap] = useState<PersonalizedRoadmap | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [learningMilestone, setLearningMilestone] = useState<RoadmapMilestone | null>(null);
   const [weeklyHours, setWeeklyHours] = useState(10);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -36,10 +40,18 @@ export function RoadmapPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const syncModalMilestone = (nextRoadmap: PersonalizedRoadmap) => {
+    setRoadmap(nextRoadmap);
+    if (learningMilestone) {
+      const updated = nextRoadmap.milestones.find((m) => m.id === learningMilestone.id);
+      if (updated) setLearningMilestone(updated);
+    }
+  };
+
   const handleHoursCommit = async (nextHours: number) => {
     try {
       const res = await api.roadmap.updateHours(nextHours, roadmap?.roleId);
-      setRoadmap(res.roadmap);
+      syncModalMilestone(res.roadmap);
       toast.success(`Roadmap schedule adapted to ${nextHours} hrs/week`);
     } catch {
       toast.error('Could not update weekly study hours');
@@ -55,7 +67,7 @@ export function RoadmapPage() {
     setUpdatingId(milestone.id);
     try {
       const res = await api.roadmap.updateMilestone(milestone.id, { checklist: nextChecklist });
-      setRoadmap(res.roadmap);
+      syncModalMilestone(res.roadmap);
     } catch {
       toast.error('Failed to save checklist item');
     } finally {
@@ -71,7 +83,7 @@ export function RoadmapPage() {
     setUpdatingId(milestone.id);
     try {
       const res = await api.roadmap.updateMilestone(milestone.id, { status: nextStatus });
-      setRoadmap(res.roadmap);
+      syncModalMilestone(res.roadmap);
       toast.success(
         nextStatus === 'completed'
           ? `Completed ${milestone.phase}!`
@@ -84,26 +96,23 @@ export function RoadmapPage() {
     }
   };
 
-  if (loading || !roadmap) return <PageLoader label="Generating adaptive 5-phase roadmap..." />;
+  if (loading || !roadmap) return <PageLoader label="Generating educational 5-phase roadmap..." />;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <Badge variant="violet">Dynamic 5-Phase Plan</Badge>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">
-            Personalized Learning Roadmap
-          </h1>
+          <Badge variant="violet">Educational 5-Phase Roadmap</Badge>
+          <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">My Learning Roadmap</h1>
           <p className="text-sm text-secondary mt-1">
-            Tailored for <span className="font-semibold text-primary">{roadmap.roleName}</span> based on your current
-            skill gaps and weekly study pace.
+            Tailored for <span className="font-semibold text-primary">{roadmap.roleName}</span> — click{' '}
+            <strong>Start Learning</strong> on any unlocked phase for guided lessons, study order, and mini-projects.
           </p>
         </div>
 
         <Link to="/assessment">
           <Button variant="outline" size="sm">
-            <Sparkles className="h-4 w-4" /> Recalculate via Skill Assessment
+            <Sparkles className="h-4 w-4" /> Update Skill Assessment
           </Button>
         </Link>
       </div>
@@ -169,7 +178,7 @@ export function RoadmapPage() {
         </div>
       </Card>
 
-      {/* Interactive Timeline */}
+      {/* Interactive Educational Timeline */}
       <div className="relative space-y-4 pl-6 sm:pl-8 before:absolute before:left-2.5 sm:before:left-3.5 before:top-4 before:bottom-4 before:w-0.5 before:bg-gradient-to-b before:from-violet-500 before:via-indigo-500 before:to-cyan-500/30">
         {roadmap.milestones.map((m) => {
           const isExpanded = expandedId === m.id;
@@ -178,7 +187,6 @@ export function RoadmapPage() {
 
           return (
             <div key={m.id} className="relative">
-              {/* Timeline Node */}
               <div
                 className={`absolute -left-6 sm:-left-8 top-6 flex h-5 w-5 sm:h-7 sm:w-7 items-center justify-center rounded-full border-2 ${
                   isCompleted
@@ -200,11 +208,8 @@ export function RoadmapPage() {
               </div>
 
               <Card className={`transition ${!m.unlocked ? 'opacity-75' : ''}`}>
-                <div
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
-                  onClick={() => setExpandedId(isExpanded ? null : m.id)}
-                >
-                  <div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="cursor-pointer flex-1" onClick={() => setExpandedId(isExpanded ? null : m.id)}>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold uppercase tracking-wider text-violet-400">{m.phase}</span>
                       <Badge variant={isCompleted ? 'emerald' : isInProgress ? 'cyan' : 'neutral'}>
@@ -216,14 +221,19 @@ export function RoadmapPage() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-secondary">
-                      {m.checklist.filter((c) => c.done).length}/{m.checklist.length} tasks
-                    </span>
-                    {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-secondary" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-secondary" />
+                    {m.unlocked && (
+                      <Button size="sm" onClick={() => setLearningMilestone(m)}>
+                        <Play className="h-3.5 w-3.5" /> Start Learning
+                      </Button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : m.id)}
+                      className="rounded-lg border border-borderc p-2 text-secondary hover:text-primary"
+                      aria-label="Toggle milestone details"
+                    >
+                      {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </button>
                   </div>
                 </div>
 
@@ -236,61 +246,99 @@ export function RoadmapPage() {
                       </div>
                     )}
 
-                    <p className="text-sm text-secondary leading-relaxed">{m.description}</p>
-
-                    {/* Skills / Topics Covered */}
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
-                        Skills & Topics Covered
-                      </h4>
-                      <div className="flex flex-wrap gap-1.5">
-                        {m.skillsCovered.map((sk) => (
-                          <Badge
-                            key={sk.id}
-                            variant={
-                              sk.status === 'Proficient'
-                                ? 'emerald'
-                                : sk.status === 'Familiar'
-                                  ? 'cyan'
-                                  : sk.status === 'Currently Learning'
-                                    ? 'amber'
-                                    : 'neutral'
-                            }
-                          >
-                            {sk.skillName} · {sk.status}
-                          </Badge>
-                        ))}
+                    {/* 1. What you will learn / 2. Why / 3. Prerequisites */}
+                    <div className="grid gap-3 md:grid-cols-3 text-xs">
+                      <div className="rounded-xl bg-elevated/60 p-3.5 border border-borderc">
+                        <span className="font-bold text-cyan-400 block mb-1">What You Will Learn</span>
+                        <p className="text-secondary">{m.whatYouWillLearn}</p>
+                      </div>
+                      <div className="rounded-xl bg-elevated/60 p-3.5 border border-borderc">
+                        <span className="font-bold text-violet-400 block mb-1">Why You Need It</span>
+                        <p className="text-secondary">{m.whyYouNeedToLearnIt}</p>
+                      </div>
+                      <div className="rounded-xl bg-elevated/60 p-3.5 border border-borderc">
+                        <span className="font-bold text-emerald-400 block mb-1">Before Starting</span>
+                        <p className="text-secondary">{m.prerequisites.join(' ')}</p>
                       </div>
                     </div>
 
+                    {/* Skills Covered (clickable into Skill Library!) */}
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
+                        Skills & Lessons Included (click any skill to study)
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {m.skillsCovered.map((sk) =>
+                          sk.resourceUrl.startsWith('/') || m.sequence > 3 ? (
+                            <Badge key={sk.id} variant="neutral">
+                              {sk.skillName} · {sk.status}
+                            </Badge>
+                          ) : (
+                            <Link key={sk.id} to={`/skills/${sk.id}`}>
+                              <Badge
+                                variant={
+                                  sk.status === 'Proficient'
+                                    ? 'emerald'
+                                    : sk.status === 'Familiar'
+                                      ? 'cyan'
+                                      : sk.status === 'Currently Learning'
+                                        ? 'amber'
+                                        : 'neutral'
+                                }
+                                className="cursor-pointer hover:opacity-80"
+                              >
+                                {sk.skillName} · {sk.status} →
+                              </Badge>
+                            </Link>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 4. Topics, 5. Study Sequence, 8. Exercises, 9. Mini-Project, 10. Completion Criteria */}
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="rounded-xl bg-elevated/60 p-4 border border-borderc">
                         <h4 className="text-xs font-semibold uppercase tracking-wider text-primary mb-2">
-                          Learning Objectives
+                          Recommended Study Sequence
                         </h4>
-                        <ul className="space-y-1.5 text-xs text-secondary list-disc pl-4">
-                          {m.objectives.map((obj) => (
-                            <li key={obj}>{obj}</li>
+                        <ol className="space-y-1.5 text-xs text-secondary list-decimal pl-4">
+                          {m.recommendedStudySequence.map((step) => (
+                            <li key={step}>{step}</li>
                           ))}
-                        </ul>
+                        </ol>
                       </div>
 
                       <div className="rounded-xl bg-elevated/60 p-4 border border-borderc">
                         <h4 className="text-xs font-semibold uppercase tracking-wider text-primary mb-2">
-                          Practical Assignments
+                          Practical Exercises & Mini-Project
                         </h4>
-                        <ul className="space-y-1.5 text-xs text-secondary list-disc pl-4">
-                          {m.assignments.map((asg) => (
-                            <li key={asg}>{asg}</li>
+                        <ul className="space-y-1.5 text-xs text-secondary list-disc pl-4 mb-2.5">
+                          {m.practicalExercises.map((ex) => (
+                            <li key={ex}>{ex}</li>
                           ))}
                         </ul>
+                        <div className="rounded-lg bg-surface border border-borderc p-2.5 text-xs">
+                          <span className="font-bold text-cyan-400">Mini-Project: </span>
+                          <span className="text-primary">{m.miniProject}</span>
+                        </div>
                       </div>
+                    </div>
+
+                    <div className="rounded-xl bg-elevated/45 p-4 border border-borderc">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-primary mb-2">
+                        Completion Criteria
+                      </h4>
+                      <ul className="grid gap-1.5 sm:grid-cols-2 text-xs text-secondary list-disc pl-4">
+                        {m.completionCriteria.map((cc) => (
+                          <li key={cc}>{cc}</li>
+                        ))}
+                      </ul>
                     </div>
 
                     {/* Completion Checklist */}
                     <div>
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
-                        Completion Checklist
+                        Milestone Checklist
                       </h4>
                       <div className="space-y-2">
                         {m.checklist.map((chk) => (
@@ -315,9 +363,9 @@ export function RoadmapPage() {
                       </div>
                     </div>
 
-                    {/* Resources + Status Actions */}
+                    {/* Actions */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-borderc">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-3">
                         {m.resources.map((res) =>
                           res.url.startsWith('/') ? (
                             <Link
@@ -369,6 +417,93 @@ export function RoadmapPage() {
           );
         })}
       </div>
+
+      {/* Interactive "Start Learning" Milestone Workspace Modal */}
+      <Modal
+        open={Boolean(learningMilestone)}
+        onClose={() => setLearningMilestone(null)}
+        title={learningMilestone ? `${learningMilestone.phase}: ${learningMilestone.title}` : ''}
+        subtitle={learningMilestone ? `Estimated study time: ${learningMilestone.duration}` : ''}
+        maxWidth="max-w-3xl"
+      >
+        {learningMilestone && (
+          <div className="space-y-5">
+            <div className="rounded-xl border border-violet-500/35 bg-violet-500/10 p-4 space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-violet-400">Objective</span>
+              <p className="text-sm text-primary font-medium">{learningMilestone.whatYouWillLearn}</p>
+              <p className="text-xs text-secondary">{learningMilestone.whyYouNeedToLearnIt}</p>
+            </div>
+
+            <div>
+              <h4 className="text-sm font-semibold text-primary mb-2 flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-cyan-400" /> Interactive Skill Lessons in This Phase
+              </h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {learningMilestone.skillsCovered.map((sk) =>
+                  learningMilestone.sequence <= 3 ? (
+                    <Link
+                      key={sk.id}
+                      to={`/skills/${sk.id}`}
+                      onClick={() => setLearningMilestone(null)}
+                      className="flex items-center justify-between rounded-xl border border-borderc bg-elevated/60 px-3.5 py-2.5 text-xs hover:border-violet-500/45 transition"
+                    >
+                      <span className="font-semibold text-primary">{sk.skillName}</span>
+                      <span className="text-cyan-400 font-medium">Open Lesson & Quiz →</span>
+                    </Link>
+                  ) : (
+                    <Link
+                      key={sk.id}
+                      to={sk.resourceUrl}
+                      onClick={() => setLearningMilestone(null)}
+                      className="flex items-center justify-between rounded-xl border border-borderc bg-elevated/60 px-3.5 py-2.5 text-xs hover:border-violet-500/45 transition"
+                    >
+                      <span className="font-semibold text-primary">{sk.skillName}</span>
+                      <span className="text-cyan-400 font-medium">Open Workspace →</span>
+                    </Link>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-borderc bg-elevated/50 p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-primary mb-2">Topics Covered</h4>
+              <ul className="space-y-1.5 text-xs text-secondary list-disc pl-4">
+                {learningMilestone.topicsCovered.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1 flex items-center gap-1.5">
+                <FolderGit2 className="h-3.5 w-3.5" /> Mini-Project Challenge
+              </h4>
+              <p className="text-sm font-medium text-primary">{learningMilestone.miniProject}</p>
+            </div>
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-borderc">
+              <Link to="/planner" onClick={() => setLearningMilestone(null)}>
+                <Button variant="outline" size="sm">
+                  Schedule in Weekly Planner
+                </Button>
+              </Link>
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (learningMilestone.primarySkillId) {
+                    setLearningMilestone(null);
+                  } else {
+                    handleSetStatus(learningMilestone, 'in_progress');
+                    setLearningMilestone(null);
+                  }
+                }}
+              >
+                {learningMilestone.status === 'pending' ? 'Mark Phase In Progress' : 'Got It, Continue'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

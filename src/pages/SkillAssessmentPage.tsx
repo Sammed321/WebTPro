@@ -341,7 +341,11 @@ export function SkillAssessmentPage() {
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-primary">{sk.skillName}</h3>
+                        <h3 className="text-base font-semibold text-primary">
+                          <Link to={`/skills/${sk.id}`} className="hover:text-violet-400 transition">
+                            {sk.skillName}
+                          </Link>
+                        </h3>
                         <Badge
                           variant={
                             sk.importanceLevel === 'Essential'
@@ -354,10 +358,23 @@ export function SkillAssessmentPage() {
                           {sk.importanceLevel} ({sk.importanceWeight}x)
                         </Badge>
                         <Badge variant="cyan">{sk.proficiencyLevel}</Badge>
+                        {sk.validationTier !== 'self_reported' && (
+                          <Badge variant={sk.validationTier === 'project_demonstrated' ? 'emerald' : 'violet'}>
+                            {sk.validationTier === 'project_demonstrated'
+                              ? 'Project-Demonstrated'
+                              : 'Assessment-Verified'}
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-xs sm:text-sm text-secondary">{sk.description}</p>
-                      <div className="flex items-center gap-4 pt-1 text-xs">
+                      <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
                         <span className="text-muted">Est. {sk.estimatedHours} hrs</span>
+                        <Link
+                          to={`/skills/${sk.id}`}
+                          className="font-semibold text-violet-400 hover:underline"
+                        >
+                          Open Lesson & Verify →
+                        </Link>
                         <a
                           href={sk.resourceUrl}
                           target="_blank"

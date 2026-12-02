@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db } from '../db/sqlite.js';
+import { db, safeJsonParse } from '../db/sqlite.js';
 
 const AUTH_SECRET = process.env.AUTH_SECRET || 'careerpath-ai-local-dev-secret-change-in-prod';
 
@@ -60,8 +60,14 @@ export function sanitizeUser(row) {
     isDemo: Boolean(row.is_demo),
     college: row.college,
     academicYear: row.academic_year,
+    graduationYear: row.graduation_year || '2028',
     department: row.department,
     preferredDomain: row.preferred_domain,
+    experienceLevel: row.experience_level || 'Complete beginner',
+    interests: safeJsonParse(row.interests, []),
+    careerGoal: row.career_goal || 'Get my first internship',
+    learningMode: row.learning_mode === 'advanced' ? 'advanced' : 'guided',
+    onboardingCompleted: Boolean(row.onboarding_completed),
     weeklyHours: row.weekly_hours,
     activeRoleId: row.active_role_id,
     streakCount: row.streak_count,
@@ -77,8 +83,14 @@ export function issueTokenForUser(user) {
     name: user.name,
     college: user.college,
     academicYear: user.academic_year,
+    graduationYear: user.graduation_year || '2028',
     department: user.department,
     preferredDomain: user.preferred_domain,
+    experienceLevel: user.experience_level || 'Complete beginner',
+    interests: safeJsonParse(user.interests, []),
+    careerGoal: user.career_goal || 'Get my first internship',
+    learningMode: user.learning_mode || 'guided',
+    onboardingCompleted: Boolean(user.onboarding_completed),
     weeklyHours: user.weekly_hours,
     activeRoleId: user.active_role_id,
     isDemo: Boolean(user.is_demo),

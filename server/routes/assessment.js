@@ -5,7 +5,7 @@ import { db } from '../db/sqlite.js';
 import { requireAuth, logUserActivity } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { computeReadiness } from '../services/readinessEngine.js';
-import { buildNextSkillRecommendations } from '../services/recommendationEngine.js';
+import { buildNextSkillRecommendations, computeNextBestAction } from '../services/recommendationEngine.js';
 
 const router = express.Router();
 
@@ -27,13 +27,21 @@ const bulkUpdateSchema = z.object({
     .min(1),
 });
 
-function getUserSkillMap(userId) {
-  const rows = db.prepare('SELECT skill_id, status FROM user_skills WHERE user_id = ?').all(userId);
-  const map = {};
+function getUserSkillData(userId) {
+  const rows = db.prepare('SELECT * FROM user_skills WHERE user_id = ?').all(userId);
+  const statusMap = {};
+  const evidenceMap = {};
   for (const r of rows) {
-    map[r.skill_id] = r.status;
+    statusMap[r.skill_id] = r.status;
+    evidenceMap[r.skill_id] = {
+      validationTier: r.validation_tier || 'self_reported',
+      quizScore: r.quiz_score ?? null,
+      practicalDone: Boolean(r.practical_done),
+      miniProjectDone: Boolean(r.mini_project_done),
+      evidenceNote: r.evidence_note || '',
+    };
   }
-  return map;
+  return { statusMap, evidenceMap };
 }
 
 function getAssessmentPayload(user, requestedRoleId) {
@@ -42,12 +50,13 @@ function getAssessmentPayload(user, requestedRoleId) {
   if (!role) return null;
 
   const skills = db.prepare('SELECT * FROM skills WHERE role_id = ? ORDER BY sequence_order ASC').all(role.id);
-  const userSkillMap = getUserSkillMap(user.id);
-  const readiness = computeReadiness(skills, userSkillMap);
+  const { statusMap, evidenceMap } = getUserSkillData(user.id);
+  const readiness = computeReadiness(skills, statusMap, evidenceMap);
   const recommendations = buildNextSkillRecommendations(readiness, {
     weeklyHours: user.weekly_hours,
     academicYear: user.academic_year,
   });
+  const nextBestAction = computeNextBestAction({ user, role, readiness });
 
   return {
     role: {
@@ -59,6 +68,7 @@ function getAssessmentPayload(user, requestedRoleId) {
     },
     readiness,
     recommendations,
+    nextBestAction,
   };
 }
 

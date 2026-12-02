@@ -1,5 +1,6 @@
 import express from 'express';
 import { db, safeJsonParse } from '../db/sqlite.js';
+import { CAREER_GUIDES } from '../db/careerGuidesData.js';
 
 const router = express.Router();
 
@@ -94,6 +95,7 @@ router.get('/:id', (req, res) => {
 
   res.json({
     role: formatRole(role, skills),
+    guide: CAREER_GUIDES[role.id] || null,
     projects: projects.map((p) => ({
       id: p.id,
       title: p.title,

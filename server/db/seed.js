@@ -147,15 +147,25 @@ export function seedDatabase() {
 function seedSampleDemoUser() {
   const demoId = '00000000-0000-4000-8000-000000000001';
   const existing = db.prepare('SELECT id FROM users WHERE id = ?').get(demoId);
-  if (existing) return;
+  if (existing) {
+    db.prepare(`
+      UPDATE users SET
+        onboarding_completed = 1,
+        experience_level = CASE WHEN experience_level = '' THEN 'Have built small projects' ELSE experience_level END,
+        interests = CASE WHEN interests = '[]' THEN '["Web Development","Cloud Computing"]' ELSE interests END
+      WHERE id = ?
+    `).run(demoId);
+    return;
+  }
 
   const today = new Date().toISOString().slice(0, 10);
   db.prepare(`
     INSERT INTO users (
       id, name, email, password_hash, auth_provider, is_demo,
-      college, academic_year, department, preferred_domain,
+      college, academic_year, graduation_year, department, preferred_domain,
+      experience_level, interests, career_goal, learning_mode, onboarding_completed,
       weekly_hours, active_role_id, streak_count, last_active_date
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     demoId,
     'Aarav Sharma (Sample Profile)',
@@ -165,44 +175,69 @@ function seedSampleDemoUser() {
     1,
     'Sample Institute of Technology',
     '2nd Year',
+    '2028',
     'Computer Science & Engineering',
     'Full Stack Web Development',
+    'Have built small projects',
+    JSON.stringify(['Web Development', 'Cloud Computing']),
+    'Get my first internship',
+    'guided',
+    1,
     12,
     'fullstack-web-developer',
     4,
     today
   );
 
-  // Realistic mid-progress sample skills for Full Stack Web Developer
+  // Realistic mid-progress sample skills with varied evidence tiers
   const sampleSkills = [
-    ['fs-html', 'Proficient'],
-    ['fs-css', 'Proficient'],
-    ['fs-js', 'Familiar'],
-    ['fs-ts', 'Currently Learning'],
-    ['fs-react', 'Currently Learning'],
-    ['fs-rwd', 'Familiar'],
-    ['fs-node', 'Currently Learning'],
-    ['fs-express', 'Not Started'],
-    ['fs-rest', 'Currently Learning'],
-    ['fs-auth', 'Not Started'],
-    ['fs-dbint', 'Not Started'],
-    ['fs-sql', 'Familiar'],
-    ['fs-pg', 'Not Started'],
-    ['fs-git', 'Proficient'],
-    ['fs-github', 'Familiar'],
-    ['fs-vscode', 'Proficient'],
-    ['fs-debug', 'Familiar'],
-    ['fs-dsa', 'Currently Learning'],
-    ['fs-oop', 'Familiar'],
-    ['fs-ps', 'Familiar'],
+    ['fs-html', 'Proficient', 'project_demonstrated', 100, 1, 1],
+    ['fs-css', 'Proficient', 'assessment_verified', 100, 1, 0],
+    ['fs-js', 'Familiar', 'assessment_verified', 67, 1, 0],
+    ['fs-ts', 'Currently Learning', 'self_reported', null, 0, 0],
+    ['fs-react', 'Currently Learning', 'self_reported', null, 0, 0],
+    ['fs-rwd', 'Familiar', 'self_reported', null, 0, 0],
+    ['fs-node', 'Currently Learning', 'self_reported', null, 0, 0],
+    ['fs-express', 'Not Started', 'self_reported', null, 0, 0],
+    ['fs-rest', 'Currently Learning', 'self_reported', null, 0, 0],
+    ['fs-auth', 'Not Started', 'self_reported', null, 0, 0],
+    ['fs-dbint', 'Not Started', 'self_reported', null, 0, 0],
+    ['fs-sql', 'Familiar', 'assessment_verified', 100, 1, 0],
+    ['fs-pg', 'Not Started', 'self_reported', null, 0, 0],
+    ['fs-git', 'Proficient', 'project_demonstrated', 100, 1, 1],
+    ['fs-github', 'Familiar', 'self_reported', null, 0, 0],
+    ['fs-vscode', 'Proficient', 'self_reported', null, 0, 0],
+    ['fs-debug', 'Familiar', 'self_reported', null, 0, 0],
+    ['fs-dsa', 'Currently Learning', 'self_reported', null, 0, 0],
+    ['fs-oop', 'Familiar', 'self_reported', null, 0, 0],
+    ['fs-ps', 'Familiar', 'self_reported', null, 0, 0],
   ];
 
   const insertUserSkill = db.prepare(`
-    INSERT INTO user_skills (id, user_id, skill_id, status) VALUES (?, ?, ?, ?)
+    INSERT INTO user_skills (id, user_id, skill_id, status, validation_tier, quiz_score, practical_done, mini_project_done)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  for (const [skillId, status] of sampleSkills) {
-    insertUserSkill.run(crypto.randomUUID(), demoId, skillId, status);
+  for (const [skillId, status, tier, qScore, pDone, mDone] of sampleSkills) {
+    insertUserSkill.run(crypto.randomUUID(), demoId, skillId, status, tier, qScore, pDone, mDone);
   }
+
+  // Sample weekly planner schedule
+  const plannerSeed = [
+    ['Monday', 'JavaScript Promises & Async/Await review', 'JavaScript', 60, 1, 'study'],
+    ['Tuesday', 'React components & useState practice', 'React', 60, 0, 'study'],
+    ['Wednesday', 'Node.js & Express REST endpoint drill', 'Node.js', 60, 0, 'practice'],
+    ['Thursday', 'Build RSVP form validation for Campus Portal', 'React', 90, 0, 'project'],
+    ['Friday', 'Solve 3 array & hashing DSA exercises', 'Data Structures and Algorithms', 45, 0, 'practice'],
+    ['Saturday', 'Complete Campus Event Portal card grid', 'Responsive Design', 90, 0, 'project'],
+    ['Sunday', 'Weekly quiz verification & skill review', 'JavaScript', 30, 0, 'review'],
+  ];
+  const insertPlanner = db.prepare(`
+    INSERT INTO weekly_planner_tasks (id, user_id, day_of_week, title, skill_name, duration_minutes, completed, task_type, sequence_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  plannerSeed.forEach(([day, title, skillName, mins, done, type], idx) => {
+    insertPlanner.run(crypto.randomUUID(), demoId, day, title, skillName, mins, done, type, idx + 1);
+  });
 
   // Sample project tracking
   db.prepare(`

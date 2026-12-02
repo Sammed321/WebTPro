@@ -6,7 +6,11 @@ import { api } from '../lib/api';
 import type { InternshipCenterData } from '../types';
 import { Badge, Button, Card, PageLoader, ProgressRing } from '../components/ui/Primitives';
 
-export function InternshipCenterPage() {
+export function InternshipCenterPage({
+  focusMode = 'all',
+}: {
+  focusMode?: 'all' | 'interview' | 'resume';
+}) {
   const [data, setData] = useState<InternshipCenterData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -63,9 +67,22 @@ export function InternshipCenterPage() {
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div>
-        <Badge variant="cyan">Internship Preparation Workspace</Badge>
-        <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">Internship Readiness Center</h1>
+        <Badge variant="cyan">
+          {focusMode === 'interview'
+            ? 'Technical & DSA Prep'
+            : focusMode === 'resume'
+              ? 'ATS Resume & GitHub Proof'
+              : 'Internship Preparation Workspace'}
+        </Badge>
+        <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">
+          {focusMode === 'interview'
+            ? 'Interview Preparation'
+            : focusMode === 'resume'
+              ? 'Resume & Portfolio Builder'
+              : 'Internship Readiness Center'}
+        </h1>
         <p className="text-sm text-secondary mt-1">
           Track resume quality, GitHub portfolio hygiene, DSA patterns, Core CS subjects, mock interviews, and applications.
         </p>
@@ -162,9 +179,15 @@ export function InternshipCenterPage() {
         </div>
       </Card>
 
-      {/* 7 Interactive Prep Sections */}
+      {/* Interactive Prep Sections */}
       <div className="grid gap-5 lg:grid-cols-2">
-        {data.sections.map((sec) => (
+        {data.sections
+          .filter((sec) => {
+            if (focusMode === 'interview') return ['dsa', 'cs', 'interview', 'mock'].includes(sec.id);
+            if (focusMode === 'resume') return ['resume', 'github', 'applications'].includes(sec.id);
+            return true;
+          })
+          .map((sec) => (
           <Card key={sec.id} className="flex flex-col justify-between">
             <div>
               <div className="flex items-start justify-between gap-3 mb-2">
