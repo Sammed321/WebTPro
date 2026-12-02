@@ -1,68 +1,34 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Clock,
-  Compass,
-  GraduationCap,
-  SkipForward,
-  Sparkles,
-  Target,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock, Compass, GraduationCap, SkipForward, Sparkles, Target } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { CareerRole } from '../types';
 import { Badge, Button, Card } from '../components/ui/Primitives';
-import { BrandMark } from '../components/layout/AppShell';
 
 const EXPERIENCE_LEVELS = [
-  {
-    value: 'Complete beginner',
-    desc: 'I have little or no programming experience yet and want step-by-step guidance.',
-  },
-  {
-    value: 'Know basic programming',
-    desc: 'I understand variables, loops, and functions in C, Python, Java, or JS.',
-  },
-  {
-    value: 'Have built small projects',
-    desc: 'I have built simple pages, scripts, or mini college assignments.',
-  },
-  {
-    value: 'Already have development experience',
-    desc: 'I know Git, frameworks, or APIs and want to target internships directly.',
-  },
+  { value: 'Complete beginner', label: 'Complete Beginner', desc: 'Little or no programming background yet.' },
+  { value: 'Know basic programming', label: 'Basic Knowledge', desc: 'Familiar with variables, loops, and functions.' },
+  { value: 'Have built small projects', label: 'Intermediate', desc: 'Have built small web pages, scripts, or college projects.' },
+  { value: 'Already have development experience', label: 'Experienced', desc: 'Comfortable with Git, frameworks, and APIs.' },
 ];
 
 const INTEREST_OPTIONS = [
   'Web Development',
   'Artificial Intelligence',
-  'Machine Learning',
   'Cybersecurity',
   'Data Science',
   'UI/UX Design',
   'Cloud Computing',
   'App Development',
-  'DevOps',
 ];
 
 const AVAILABILITY_OPTIONS = [
-  { label: '3–5 hours per week', hours: 4, note: 'Light steady pace alongside heavy exams' },
-  { label: '5–10 hours per week', hours: 8, note: 'Balanced college semester rhythm' },
-  { label: '10–15 hours per week', hours: 12, note: 'Recommended for building projects steadily' },
-  { label: '15–20 hours per week', hours: 18, note: 'Fast progress toward internship readiness' },
-  { label: '20+ hours per week', hours: 24, note: 'Intensive break / bootcamp-level pace' },
-];
-
-const CAREER_GOALS = [
-  'Get my first internship',
-  'Build industry-ready skills',
-  'Prepare for placements',
-  'Explore different technology domains',
-  'Build a strong portfolio',
+  { label: '3–5 hours per week', hours: 4, note: 'Light steady pace during exams' },
+  { label: '5–10 hours per week', hours: 8, note: 'Balanced weekly college rhythm' },
+  { label: '10–15 hours per week', hours: 12, note: 'Recommended for steady project building' },
+  { label: '15+ hours per week', hours: 18, note: 'Intensive internship-prep pace' },
 ];
 
 export function OnboardingPage() {
@@ -73,19 +39,15 @@ export function OnboardingPage() {
   const [saving, setSaving] = useState(false);
   const [roles, setRoles] = useState<CareerRole[]>([]);
 
-  // Form state
   const [name, setName] = useState(user?.name || '');
   const [college, setCollege] = useState(user?.college || '');
+  const [degree, setDegree] = useState(user?.department || 'B.Tech / MCA');
   const [academicYear, setAcademicYear] = useState<string>(user?.academicYear || '1st Year');
-  const [department, setDepartment] = useState(user?.department || '');
-  const [graduationYear, setGraduationYear] = useState(user?.graduationYear || '2028');
+  const [semester, setSemester] = useState('Semester 1');
   const [experienceLevel, setExperienceLevel] = useState(user?.experienceLevel || 'Complete beginner');
-  const [interests, setInterests] = useState<string[]>(
-    user?.interests?.length ? user.interests : ['Web Development']
-  );
-  const [weeklyHours, setWeeklyHours] = useState<number>(user?.weeklyHours || 12);
-  const [careerGoal, setCareerGoal] = useState(user?.careerGoal || 'Get my first internship');
-
+  const [interests, setInterests] = useState<string[]>(user?.interests?.length ? user.interests : ['Web Development']);
+  const [chosenRoleId, setChosenRoleId] = useState<string>(user?.activeRoleId || 'fullstack-web-developer');
+  const [weeklyHours, setWeeklyHours] = useState<number>(user?.weeklyHours || 10);
   const [recommendation, setRecommendation] = useState<{
     roleId: string;
     roleName: string;
@@ -93,34 +55,33 @@ export function OnboardingPage() {
     estimatedDuration: string;
     reason: string;
   } | null>(null);
-  const [chosenRoleId, setChosenRoleId] = useState<string>('');
 
   useEffect(() => {
     api.roles.list().then((r) => setRoles(r.roles)).catch(() => {});
   }, []);
 
-  const persistStep = async (complete = false) => {
+  const persist = async (complete = false) => {
     setSaving(true);
     try {
       const res = await api.auth.saveOnboarding({
         name: name.trim() || undefined,
         college: college.trim(),
         academicYear,
-        graduationYear,
-        department: department.trim(),
+        department: `${degree} (${semester})`,
         experienceLevel,
         interests,
         weeklyHours,
-        careerGoal,
-        activeRoleId: complete ? chosenRoleId || recommendation?.roleId : undefined,
+        activeRoleId: chosenRoleId,
         complete,
       });
       setUserDirect(res.user);
       setRecommendation(res.recommendation);
-      if (!chosenRoleId) setChosenRoleId(res.recommendation.roleId);
+      if (step < 4 && res.recommendation?.roleId && !user?.activeRoleId) {
+        setChosenRoleId(res.recommendation.roleId);
+      }
       return res;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save onboarding progress');
+      toast.error(err instanceof Error ? err.message : 'Failed to save progress');
       return null;
     } finally {
       setSaving(false);
@@ -128,113 +89,85 @@ export function OnboardingPage() {
   };
 
   const handleNext = async () => {
-    if (step === 2 && !name.trim()) {
-      toast.error('Please enter your name so we can personalize your workspace.');
+    if (step === 1 && !name.trim()) {
+      toast.error('Please enter your name to personalize your roadmap.');
       return;
     }
-    const res = await persistStep(false);
-    if (res) {
-      setStep((s) => Math.min(7, s + 1));
-    }
+    const res = await persist(false);
+    if (res) setStep((s) => Math.min(6, s + 1));
   };
 
   const handleSkip = async () => {
-    await persistStep(false);
-    setStep((s) => Math.min(7, s + 1));
+    await persist(false);
+    setStep((s) => Math.min(6, s + 1));
   };
 
   const handleFinish = async () => {
-    const res = await persistStep(true);
+    const res = await persist(true);
     if (res) {
-      toast.success('Your personalized CareerPath AI mentor plan is ready!');
+      toast.success('Onboarding complete! Welcome to your personalized dashboard.');
       navigate('/dashboard');
     }
   };
 
   const toggleInterest = (item: string) => {
-    setInterests((prev) =>
-      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
-    );
+    setInterests((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]));
   };
 
   const inputCls =
-    'w-full rounded-xl border border-borderc bg-elevated/70 px-3.5 py-2.5 text-sm text-primary placeholder:text-muted focus:border-violet-500 focus:outline-none';
+    'w-full rounded-xl border border-borderc bg-canvas/70 px-3.5 py-2.5 text-sm text-primary focus:border-[#F9D83D] focus:outline-none';
+
+  const selectedRole = roles.find((r) => r.id === chosenRoleId);
 
   return (
-    <div className="min-h-screen bg-canvas grid-backdrop flex flex-col justify-center px-4 py-10">
+    <div className="min-h-screen bg-canvas flex flex-col justify-center px-4 py-10">
       <div className="mx-auto w-full max-w-2xl space-y-5">
         <div className="flex items-center justify-between">
-          <BrandMark />
-          <Badge variant="cyan">Step {step} of 7</Badge>
+          <div className="flex items-center gap-2 font-display font-extrabold text-lg text-primary">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F9D83D] text-[#171717]">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            CareerPath AI
+          </div>
+          <Badge variant="yellow">Step {step} of 6</Badge>
         </div>
 
-        {/* Step Progress Indicator */}
-        <div className="grid grid-cols-7 gap-1.5">
-          {[1, 2, 3, 4, 5, 6, 7].map((idx) => (
-            <div
-              key={idx}
-              className={`h-1.5 rounded-full transition-all ${
-                idx <= step ? 'bg-gradient-to-r from-violet-500 to-cyan-400' : 'bg-elevated'
-              }`}
-            />
+        <div className="grid grid-cols-6 gap-1.5">
+          {[1, 2, 3, 4, 5, 6].map((idx) => (
+            <div key={idx} className={`h-2 rounded-full ${idx <= step ? 'bg-[#F9D83D]' : 'bg-borderc'}`} />
           ))}
         </div>
 
-        <Card className="p-6 sm:p-8 shadow-2xl space-y-6">
-          {/* Screen 1 – Welcome */}
+        <Card className="p-6 sm:p-8 rounded-3xl space-y-6">
+          {/* Step 1: Personal Information */}
           {step === 1 && (
             <div className="space-y-4">
-              <Badge variant="violet">
-                <Sparkles className="h-3.5 w-3.5" /> Guided Setup (2 Minutes)
-              </Badge>
-              <h1 className="text-2xl sm:text-3xl font-bold text-primary">
-                Let's build your technology career, one step at a time.
-              </h1>
-              <p className="text-sm sm:text-base text-secondary leading-relaxed">
-                You do not need to have everything figured out today. CareerPath AI acts like a personal tech career
-                mentor: we help you pick a fitting direction, check what you already know, and give you one clear next
-                step each week.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-3 pt-2">
-                {[
-                  { title: '1. Pick a Role', desc: 'Beginner-friendly career guides without confusing jargon.' },
-                  { title: '2. Spot Gaps', desc: 'Honest skill checks that never waste time on things you know.' },
-                  { title: '3. Follow Plan', desc: 'A weekly schedule & projects tuned to your college hours.' },
-                ].map((c) => (
-                  <div key={c.title} className="rounded-xl border border-borderc bg-elevated/60 p-3.5">
-                    <p className="text-xs font-bold text-cyan-400">{c.title}</p>
-                    <p className="text-xs text-secondary mt-1">{c.desc}</p>
-                  </div>
-                ))}
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7766D8]">
+                <GraduationCap className="h-4 w-4" /> Step 1 · Personal Information
               </div>
-            </div>
-          )}
-
-          {/* Screen 2 – Academic Information */}
-          {step === 2 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-violet-400 text-xs font-semibold uppercase tracking-wider">
-                <GraduationCap className="h-4 w-4" /> About You
-              </div>
-              <h2 className="text-2xl font-bold text-primary">Tell us about your academic background</h2>
+              <h1 className="text-2xl font-extrabold text-primary">Tell us a bit about your academic stage</h1>
               <p className="text-sm text-secondary">
-                This helps us calibrate expectations for your year (1st-year exploration vs 2nd-year internship prep).
+                Let's build your technology career, one step at a time.
               </p>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-secondary mb-1.5">Your Name *</label>
-                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Arya Netalkar" className={inputCls} />
+                  <label className="block text-xs font-semibold text-secondary mb-1.5">Name *</label>
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className={inputCls} />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-secondary mb-1.5">College Name (optional)</label>
-                  <input value={college} onChange={(e) => setCollege(e.target.value)} placeholder="e.g. KLS Gogte Institute" className={inputCls} />
+                  <label className="block text-xs font-semibold text-secondary mb-1.5">College</label>
+                  <input value={college} onChange={(e) => setCollege(e.target.value)} placeholder="College / University" className={inputCls} />
                 </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-medium text-secondary mb-1.5">Current Year</label>
+                  <label className="block text-xs font-semibold text-secondary mb-1.5">Degree / Branch</label>
+                  <input value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="B.Tech CSE / MCA" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-secondary mb-1.5">Current Year</label>
                   <select value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className={inputCls}>
                     <option value="1st Year">1st Year</option>
                     <option value="2nd Year">2nd Year</option>
@@ -243,43 +176,43 @@ export function OnboardingPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-secondary mb-1.5">Branch / Department</label>
-                  <input value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="e.g. CSE / MCA / IT" className={inputCls} />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-secondary mb-1.5">Graduation Year</label>
-                  <input value={graduationYear} onChange={(e) => setGraduationYear(e.target.value)} placeholder="2028" className={inputCls} />
+                  <label className="block text-xs font-semibold text-secondary mb-1.5">Semester</label>
+                  <select value={semester} onChange={(e) => setSemester(e.target.value)} className={inputCls}>
+                    {['Semester 1', 'Semester 2', 'Semester 3', 'Semester 4', 'Semester 5', 'Semester 6'].map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Screen 3 – Experience Level */}
-          {step === 3 && (
+          {/* Step 2: Experience Level */}
+          {step === 2 && (
             <div className="space-y-4">
-              <h2 className="text-2xl font-bold text-primary">Where are you starting from right now?</h2>
-              <p className="text-sm text-secondary">
-                Be completely honest—there is no wrong answer. We adjust explanations and starter milestones accordingly.
-              </p>
+              <div className="text-xs font-bold uppercase tracking-wider text-[#7766D8]">
+                Step 2 · Experience Level
+              </div>
+              <h2 className="text-2xl font-extrabold text-primary">What is your current coding experience?</h2>
               <div className="space-y-2.5">
                 {EXPERIENCE_LEVELS.map((opt) => {
-                  const selected = experienceLevel === opt.value;
+                  const active = experienceLevel === opt.value;
                   return (
                     <button
                       type="button"
                       key={opt.value}
                       onClick={() => setExperienceLevel(opt.value)}
-                      className={`w-full text-left rounded-xl border p-4 transition ${
-                        selected
-                          ? 'border-violet-500 bg-violet-500/15'
-                          : 'border-borderc bg-elevated/50 hover:border-violet-500/40'
+                      className={`w-full text-left rounded-2xl border p-4 transition flex items-center justify-between ${
+                        active ? 'border-[#171717] bg-[#FFF3A6]/60' : 'border-borderc bg-canvas/50 hover:border-[#F9D83D]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-primary">{opt.value}</span>
-                        {selected && <Check className="h-4 w-4 text-violet-400" />}
+                      <div>
+                        <p className="text-sm font-bold text-primary">{opt.label}</p>
+                        <p className="text-xs text-secondary mt-0.5">{opt.desc}</p>
                       </div>
-                      <p className="text-xs text-secondary mt-1">{opt.desc}</p>
+                      {active && <Check className="h-4 w-4 text-[#171717]" />}
                     </button>
                   );
                 })}
@@ -287,17 +220,14 @@ export function OnboardingPage() {
             </div>
           )}
 
-          {/* Screen 4 – Career Interests */}
-          {step === 4 && (
+          {/* Step 3: Interests */}
+          {step === 3 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-cyan-400 text-xs font-semibold uppercase tracking-wider">
-                <Compass className="h-4 w-4" /> Interests
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#39B8A5]">
+                <Compass className="h-4 w-4" /> Step 3 · Interests
               </div>
-              <h2 className="text-2xl font-bold text-primary">Which technology areas sound interesting?</h2>
-              <p className="text-sm text-secondary">
-                Select one or more areas you are curious about. You can always explore other paths later.
-              </p>
-              <div className="grid gap-2.5 sm:grid-cols-3">
+              <h2 className="text-2xl font-extrabold text-primary">Which tech areas excite you most?</h2>
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 {INTEREST_OPTIONS.map((item) => {
                   const active = interests.includes(item);
                   return (
@@ -305,14 +235,12 @@ export function OnboardingPage() {
                       type="button"
                       key={item}
                       onClick={() => toggleInterest(item)}
-                      className={`rounded-xl border px-3.5 py-3 text-left text-sm font-medium transition flex items-center justify-between ${
-                        active
-                          ? 'border-cyan-500 bg-cyan-500/15 text-primary'
-                          : 'border-borderc bg-elevated/50 text-secondary hover:text-primary'
+                      className={`rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition flex items-center justify-between ${
+                        active ? 'border-[#171717] bg-[#F9D83D] text-[#171717]' : 'border-borderc bg-canvas/60 text-secondary'
                       }`}
                     >
                       <span>{item}</span>
-                      {active && <Check className="h-4 w-4 text-cyan-400 shrink-0" />}
+                      {active && <Check className="h-4 w-4" />}
                     </button>
                   );
                 })}
@@ -320,35 +248,68 @@ export function OnboardingPage() {
             </div>
           )}
 
-          {/* Screen 5 – Learning Availability */}
+          {/* Step 4: Career Goal */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7766D8]">
+                <Target className="h-4 w-4" /> Step 4 · Choose Your Desired Career
+              </div>
+              <h2 className="text-2xl font-extrabold text-primary">Select your primary target career path</h2>
+              {recommendation && (
+                <div className="rounded-xl bg-[#FFF3A6]/60 border border-[#F9D83D] p-3 text-xs text-[#171717]">
+                  <strong>Suggested match ({recommendation.roleName}):</strong> {recommendation.reason}
+                </div>
+              )}
+              <div className="grid gap-2.5 sm:grid-cols-2 max-h-72 overflow-y-auto pr-1">
+                {roles.map((r) => {
+                  const active = chosenRoleId === r.id;
+                  return (
+                    <button
+                      type="button"
+                      key={r.id}
+                      onClick={() => setChosenRoleId(r.id)}
+                      className={`rounded-2xl border p-3.5 text-left transition ${
+                        active ? 'border-[#171717] bg-[#FFF3A6]/70' : 'border-borderc bg-canvas/50 hover:border-[#F9D83D]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-primary">{r.roleName}</span>
+                        {active && <Check className="h-4 w-4 text-[#171717] shrink-0" />}
+                      </div>
+                      <p className="text-[11px] text-secondary mt-0.5">
+                        {r.difficulty} · {r.estimatedDuration}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Step 5: Weekly Learning Availability */}
           {step === 5 && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-violet-400 text-xs font-semibold uppercase tracking-wider">
-                <Clock className="h-4 w-4" /> Weekly Commitment
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#39B8A5]">
+                <Clock className="h-4 w-4" /> Step 5 · Weekly Learning Availability
               </div>
-              <h2 className="text-2xl font-bold text-primary">How many hours can you realistically study each week?</h2>
-              <p className="text-sm text-secondary">
-                We use this to build a balanced Monday–Sunday study planner and realistic target completion dates.
-              </p>
+              <h2 className="text-2xl font-extrabold text-primary">How much time can you invest each week?</h2>
               <div className="space-y-2.5">
                 {AVAILABILITY_OPTIONS.map((opt) => {
-                  const selected = weeklyHours === opt.hours;
+                  const active = weeklyHours === opt.hours;
                   return (
                     <button
                       type="button"
                       key={opt.label}
                       onClick={() => setWeeklyHours(opt.hours)}
-                      className={`w-full text-left rounded-xl border p-3.5 transition flex items-center justify-between ${
-                        selected
-                          ? 'border-violet-500 bg-violet-500/15'
-                          : 'border-borderc bg-elevated/50 hover:border-violet-500/40'
+                      className={`w-full text-left rounded-2xl border p-4 transition flex items-center justify-between ${
+                        active ? 'border-[#171717] bg-[#FFF3A6]/70' : 'border-borderc bg-canvas/50 hover:border-[#F9D83D]'
                       }`}
                     >
                       <div>
-                        <p className="text-sm font-semibold text-primary">{opt.label}</p>
+                        <p className="text-sm font-bold text-primary">{opt.label}</p>
                         <p className="text-xs text-secondary">{opt.note}</p>
                       </div>
-                      {selected && <Check className="h-4 w-4 text-violet-400" />}
+                      {active && <Check className="h-4 w-4 text-[#171717]" />}
                     </button>
                   );
                 })}
@@ -356,80 +317,37 @@ export function OnboardingPage() {
             </div>
           )}
 
-          {/* Screen 6 – Career Goal */}
+          {/* Step 6: Personalized Onboarding Summary */}
           {step === 6 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase tracking-wider">
-                <Target className="h-4 w-4" /> Your Main Objective
-              </div>
-              <h2 className="text-2xl font-bold text-primary">What is your main goal right now?</h2>
-              <div className="space-y-2.5">
-                {CAREER_GOALS.map((g) => {
-                  const selected = careerGoal === g;
-                  return (
-                    <button
-                      type="button"
-                      key={g}
-                      onClick={() => setCareerGoal(g)}
-                      className={`w-full text-left rounded-xl border px-4 py-3.5 text-sm font-medium transition flex items-center justify-between ${
-                        selected
-                          ? 'border-emerald-500 bg-emerald-500/15 text-primary'
-                          : 'border-borderc bg-elevated/50 text-secondary hover:text-primary'
-                      }`}
-                    >
-                      <span>{g}</span>
-                      {selected && <Check className="h-4 w-4 text-emerald-400" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Screen 7 – Confirmation & Starting Recommendation */}
-          {step === 7 && (
             <div className="space-y-5">
-              <Badge variant="emerald">Your Starting Recommendation</Badge>
-              <h2 className="text-2xl font-bold text-primary">Here is your recommended starting path</h2>
+              <Badge variant="emerald">Step 6 · Personalized Summary</Badge>
+              <h2 className="text-2xl font-extrabold text-primary">Your CareerPath AI setup is ready!</h2>
 
-              <div className="rounded-2xl border border-violet-500/35 bg-gradient-to-br from-violet-600/15 via-surface to-cyan-500/10 p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-lg font-bold text-primary">
-                    {recommendation?.roleName || 'Full Stack Web Developer'}
-                  </span>
-                  <Badge variant="cyan">{recommendation?.difficulty || 'Beginner-Friendly'}</Badge>
+              <div className="grid gap-3 sm:grid-cols-2 text-sm">
+                <div className="rounded-2xl border border-borderc bg-canvas/70 p-4">
+                  <span className="text-xs text-muted block">Student Profile</span>
+                  <strong className="text-primary">{name || 'Student'}</strong>
+                  <p className="text-xs text-secondary mt-0.5">
+                    {academicYear} · {degree} ({semester})
+                  </p>
                 </div>
-                <p className="text-sm text-secondary">{recommendation?.reason}</p>
-                <p className="text-xs text-muted">
-                  Estimated pace: {weeklyHours} hrs/week · Typical timeline: {recommendation?.estimatedDuration}
-                </p>
+                <div className="rounded-2xl border border-[#F9D83D] bg-[#FFF3A6]/50 p-4">
+                  <span className="text-xs text-[#666666] block">Selected Career Goal</span>
+                  <strong className="text-[#171717]">{selectedRole?.roleName || recommendation?.roleName}</strong>
+                  <p className="text-xs text-[#666666] mt-0.5">
+                    {weeklyHours} hrs/week · {experienceLevel}
+                  </p>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-secondary mb-1.5">
-                  Want to start with a different role instead? (optional)
-                </label>
-                <select
-                  value={chosenRoleId}
-                  onChange={(e) => setChosenRoleId(e.target.value)}
-                  className={inputCls}
-                >
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.roleName} ({r.difficulty})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="rounded-xl border border-borderc bg-elevated/55 p-3.5 text-xs text-secondary">
-                Guided Mode is enabled by default so every dashboard card, roadmap milestone, and skill lesson explains
-                what to do next in plain English.
+              <div className="rounded-2xl border border-borderc bg-canvas/60 p-4 text-xs text-secondary">
+                Next: We will open your guided dashboard showing your <strong>Single Next Action</strong>, skill-gap
+                assessment, and a balanced weekly study plan.
               </div>
             </div>
           )}
 
-          {/* Footer Navigation */}
+          {/* Navigation Buttons */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-borderc">
             <div>
               {step > 1 && (
@@ -440,19 +358,19 @@ export function OnboardingPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              {step > 1 && step < 7 && step !== 2 && (
+              {step > 1 && step < 6 && (
                 <Button variant="ghost" onClick={handleSkip} disabled={saving}>
                   <SkipForward className="h-4 w-4" /> Skip
                 </Button>
               )}
 
-              {step < 7 ? (
+              {step < 6 ? (
                 <Button onClick={handleNext} disabled={saving}>
                   {saving ? 'Saving...' : 'Continue'} <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
                 <Button onClick={handleFinish} disabled={saving} size="lg">
-                  {saving ? 'Preparing Workspace...' : 'Enter My Guided Dashboard'} <ArrowRight className="h-4 w-4" />
+                  {saving ? 'Building Dashboard...' : 'Launch My Career Dashboard'} <ArrowRight className="h-4 w-4" />
                 </Button>
               )}
             </div>

@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import {
-  AlertTriangle,
-  ArrowRight,
-  ExternalLink,
-  Info,
-  Search,
-  Sparkles,
-  TrendingUp,
-} from 'lucide-react';
+import { AlertTriangle, ArrowRight, ExternalLink, Info, Search, Sparkles, TrendingUp } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { CareerRole, ReadinessResult, RecommendationBundle, SkillStatus } from '../types';
@@ -20,25 +12,25 @@ const STATUS_OPTIONS: Array<{ value: SkillStatus; label: string; pct: string; ac
     value: 'Not Started',
     label: 'Not Started',
     pct: '0%',
-    activeCls: 'bg-slate-600/30 text-primary border-slate-400/50',
+    activeCls: 'bg-canvas text-primary border-[#171717] dark:border-white/50 font-semibold',
   },
   {
     value: 'Currently Learning',
     label: 'Learning',
     pct: '35%',
-    activeCls: 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/50',
+    activeCls: 'bg-[#FFF3A6] text-[#171717] border-[#F9D83D] font-semibold',
   },
   {
     value: 'Familiar',
     label: 'Familiar',
     pct: '65%',
-    activeCls: 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/50',
+    activeCls: 'bg-[#39B8A5]/15 text-[#1D8C7B] dark:text-[#5FD4C3] border-[#39B8A5]/50 font-semibold',
   },
   {
     value: 'Proficient',
     label: 'Proficient',
     pct: '100%',
-    activeCls: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/50',
+    activeCls: 'bg-[#16A34A]/15 text-[#15803D] dark:text-[#4ADE80] border-[#16A34A]/50 font-semibold',
   },
 ];
 
@@ -52,9 +44,9 @@ export function SkillAssessmentPage() {
   const [loading, setLoading] = useState(true);
   const [savingSkillId, setSavingSkillId] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<'checklist' | 'gaps' | 'priorities'>('checklist');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
 
   const fetchAssessment = useCallback(async (roleId: string) => {
     setLoading(true);
@@ -115,10 +107,8 @@ export function SkillAssessmentPage() {
     const q = search.trim().toLowerCase();
     const filtered = readiness.skills.filter((sk) => {
       const matchCat = categoryFilter === 'All' || sk.category === categoryFilter;
-      const matchSt = statusFilter === 'All' || sk.status === statusFilter;
-      const matchQ =
-        !q || sk.skillName.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q);
-      return matchCat && matchSt && matchQ;
+      const matchQ = !q || sk.skillName.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q);
+      return matchCat && matchQ;
     });
 
     const groups = new Map<string, typeof filtered>();
@@ -127,31 +117,31 @@ export function SkillAssessmentPage() {
       groups.get(sk.category)!.push(sk);
     }
     return Array.from(groups.entries());
-  }, [readiness, search, categoryFilter, statusFilter]);
+  }, [readiness, search, categoryFilter]);
 
   if (loading || !readiness) {
     return <PageLoader label="Loading weighted skill assessment..." />;
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header & Role Selector */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <Badge variant="violet">Smart Readiness Engine</Badge>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">Interactive Skill Assessment</h1>
-          <p className="text-sm text-secondary mt-1">
-            Rate your current proficiency for <span className="font-semibold text-primary">{roleMeta?.roleName}</span>{' '}
-            to recalculate readiness and adapt your roadmap instantly.
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <Badge variant="yellow">Weighted Readiness Engine</Badge>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary">Skill Assessment</h1>
+          <p className="text-sm text-secondary">
+            Evaluate your current knowledge for <strong className="text-primary">{roleMeta?.roleName}</strong> to
+            calculate readiness and spot gaps.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             aria-label="Select career role for assessment"
             value={selectedRoleId}
             onChange={(e) => handleRoleChange(e.target.value)}
-            className="rounded-xl border border-borderc bg-surface px-3.5 py-2.5 text-sm font-medium text-primary focus:border-violet-500 focus:outline-none"
+            className="rounded-xl border border-borderc bg-surface px-4 py-2.5 text-sm font-medium text-primary focus:border-[#F9D83D] focus:outline-none"
           >
             {roles.map((r) => (
               <option key={r.id} value={r.id}>
@@ -160,21 +150,21 @@ export function SkillAssessmentPage() {
             ))}
           </select>
           <Link to="/roadmap">
-            <Button size="sm">
-              View Roadmap <ArrowRight className="h-4 w-4" />
+            <Button size="md">
+              My Roadmap <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* Readiness Summary Panel */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5 flex flex-col justify-between bg-gradient-to-br from-violet-600/12 via-surface to-indigo-600/10">
-          <div className="flex items-center gap-5">
-            <ProgressRing value={readiness.overallScore} size={120} strokeWidth={10} label="Readiness" />
+      {/* Clean Readiness Summary Card */}
+      <Card className="p-6 sm:p-8 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-center gap-6">
+            <ProgressRing value={readiness.overallScore} size={112} strokeWidth={10} label="Readiness" />
             <div className="space-y-1.5">
               <Badge variant="cyan">{readiness.readinessLevel}</Badge>
-              <p className="text-sm font-semibold text-primary">
+              <p className="text-lg font-extrabold text-primary">
                 {readiness.counts.proficient} of {readiness.counts.total} skills Proficient
               </p>
               <p className="text-xs text-secondary">
@@ -182,238 +172,249 @@ export function SkillAssessmentPage() {
                 {readiness.counts.notStarted} not started
               </p>
               <p className="text-[11px] font-mono text-muted">
-                Σ(w × p) / Σw = {readiness.formulaBreakdown.weightedEarned} / {readiness.formulaBreakdown.totalWeight}
+                Σ(Weight × Proficiency) / Σ(Weights) = {readiness.formulaBreakdown.weightedEarned} /{' '}
+                {readiness.formulaBreakdown.totalWeight}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 flex items-start gap-2 text-xs text-amber-700 dark:text-amber-200">
-            <Info className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{readiness.disclaimer}</span>
-          </div>
-        </Card>
-
-        {/* Category Progress + Strongest/Weakest */}
-        <Card className="lg:col-span-7 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-primary flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-violet-400" /> Category-Wise Progress
-            </h2>
-            <div className="flex flex-wrap gap-2 text-xs">
-              {readiness.strongestCategory && (
-                <Badge variant="emerald">
-                  Strongest: {readiness.strongestCategory.category} ({readiness.strongestCategory.score}%)
-                </Badge>
-              )}
-              {readiness.weakestCategory && (
-                <Badge variant="rose">
-                  Focus Area: {readiness.weakestCategory.category} ({readiness.weakestCategory.score}%)
-                </Badge>
-              )}
+          <div className="grid grid-cols-2 gap-3 sm:w-64">
+            <div className="rounded-2xl bg-canvas border border-borderc p-3.5">
+              <span className="text-[11px] text-muted block">Strongest</span>
+              <span className="text-sm font-bold text-primary">
+                {readiness.strongestCategory?.category || '—'}
+              </span>
+              <span className="text-xs font-semibold text-[#16A34A] block">
+                {readiness.strongestCategory?.score ?? 0}%
+              </span>
+            </div>
+            <div className="rounded-2xl bg-canvas border border-borderc p-3.5">
+              <span className="text-[11px] text-muted block">Focus Area</span>
+              <span className="text-sm font-bold text-primary">
+                {readiness.weakestCategory?.category || '—'}
+              </span>
+              <span className="text-xs font-semibold text-rose-500 block">
+                {readiness.weakestCategory?.score ?? 0}%
+              </span>
             </div>
           </div>
+        </div>
 
-          <div className="space-y-3">
-            {readiness.categories.map((cat) => (
-              <div key={cat.category}>
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="font-medium text-primary">{cat.category}</span>
-                  <span className="text-secondary">
-                    {cat.proficientSkills}/{cat.totalSkills} proficient · <strong className="text-primary">{cat.score}%</strong>
-                  </span>
+        <div className="rounded-2xl bg-canvas border border-borderc p-3.5 flex items-start gap-2.5 text-xs text-secondary">
+          <Info className="h-4 w-4 text-[#39B8A5] shrink-0 mt-0.5" />
+          <span>{readiness.disclaimer}</span>
+        </div>
+      </Card>
+
+      {/* Progressive Disclosure Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-borderc pb-3">
+        {[
+          { id: 'checklist', label: `Skill Checklist (${readiness.counts.total})` },
+          { id: 'gaps', label: `Skill Gap Analysis (${readiness.criticalMissingSkills.length} critical)` },
+          { id: 'priorities', label: 'Recommended Next Skills' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id as typeof activeTab)}
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition ${
+              activeTab === tab.id
+                ? 'bg-[#F9D83D] text-[#171717]'
+                : 'bg-surface text-secondary border border-borderc hover:text-primary'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab 1: Spacious Skill Checklist */}
+      {activeTab === 'checklist' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search skills..."
+                className="w-full rounded-2xl border border-borderc bg-surface pl-10 pr-4 py-2.5 text-sm text-primary focus:border-[#F9D83D] focus:outline-none"
+              />
+            </div>
+
+            <select
+              aria-label="Filter by category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="rounded-2xl border border-borderc bg-surface px-4 py-2.5 text-sm font-medium text-primary"
+            >
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c === 'All' ? 'All Categories' : c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-8">
+            {groupedSkills.map(([catName, catSkills]) => (
+              <div key={catName} className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-extrabold text-primary">{catName}</h2>
+                  <span className="text-xs font-medium text-muted">{catSkills.length} skills</span>
                 </div>
-                <div className="h-2 rounded-full bg-elevated overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-400 transition-all duration-300"
-                    style={{ width: `${cat.score}%` }}
-                  />
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  {catSkills.map((sk) => (
+                    <Card key={sk.id} className="flex flex-col justify-between space-y-4">
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-base font-bold text-primary">{sk.skillName}</h3>
+                          <Badge
+                            variant={
+                              sk.importanceLevel === 'Essential'
+                                ? 'rose'
+                                : sk.importanceLevel === 'Important'
+                                  ? 'violet'
+                                  : 'neutral'
+                            }
+                          >
+                            {sk.importanceLevel}
+                          </Badge>
+                        </div>
+                        <p className="text-xs sm:text-sm text-secondary">{sk.description}</p>
+                      </div>
+
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {STATUS_OPTIONS.map((opt) => {
+                            const isActive = sk.status === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                disabled={savingSkillId === sk.id}
+                                onClick={() => handleStatusChange(sk.id, opt.value)}
+                                className={`rounded-xl border px-2 py-2 text-center transition text-xs ${
+                                  isActive
+                                    ? opt.activeCls
+                                    : 'border-borderc bg-canvas/50 text-secondary hover:text-primary'
+                                }`}
+                              >
+                                <span className="block">{opt.label}</span>
+                                <span className="text-[10px] opacity-70">{opt.pct}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center justify-between pt-2 border-t border-borderc text-xs">
+                          <span className="text-muted">Est. {sk.estimatedHours} hrs</span>
+                          <Link to={`/skills/${sk.id}`} className="font-bold text-[#7766D8] hover:underline">
+                            Open Lesson & Verify →
+                          </Link>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
                 </div>
               </div>
             ))}
           </div>
-        </Card>
-      </div>
+        </div>
+      )}
 
-      {/* Critical Missing Skills & Next 3 Recommendations */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-primary flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-rose-400" /> Critical Missing Essential Skills (
-              {readiness.criticalMissingSkills.length})
-            </h3>
-          </div>
-          {readiness.criticalMissingSkills.length === 0 ? (
-            <p className="text-xs text-emerald-400">All Essential skills for this role are Proficient!</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {readiness.criticalMissingSkills.map((sk) => (
-                <a
-                  key={sk.id}
-                  href={sk.resourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 transition"
-                >
-                  {sk.skillName} ({sk.status}) <ExternalLink className="h-3 w-3" />
-                </a>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {recommendations && (
-          <Card>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-primary flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-cyan-400" /> AI Next-3 Skill Priorities
-              </h3>
-              <span className="text-[11px] text-muted">{recommendations.engineLabel}</span>
-            </div>
-            <div className="space-y-2">
-              {recommendations.nextSkills.map((rec, i) => (
-                <div
-                  key={rec.id}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-elevated/60 px-3 py-2 text-xs border border-borderc"
-                >
-                  <span className="font-medium text-primary">
-                    {i + 1}. {rec.skillName} <span className="text-muted">({rec.category})</span>
-                  </span>
-                  <span className="text-cyan-400 font-medium">{rec.estimatedDuration}</span>
+      {/* Tab 2: Skill Gap Analysis */}
+      {activeTab === 'gaps' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card className="space-y-4">
+            <h2 className="text-base font-bold text-primary flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-[#7766D8]" /> Category-Wise Mastery
+            </h2>
+            <div className="space-y-4">
+              {readiness.categories.map((cat) => (
+                <div key={cat.category}>
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="font-semibold text-primary">{cat.category}</span>
+                    <span className="text-secondary">
+                      {cat.proficientSkills}/{cat.totalSkills} proficient · <strong>{cat.score}%</strong>
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-canvas border border-borderc overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#F9D83D] transition-all duration-300"
+                      style={{ width: `${cat.score}%` }}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
           </Card>
-        )}
-      </div>
 
-      {/* Filters for Skill Checklist */}
-      <Card className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter skills..."
-            className="w-full rounded-xl border border-borderc bg-elevated/70 pl-9 pr-3 py-2 text-sm text-primary placeholder:text-muted focus:border-violet-500 focus:outline-none"
-          />
-        </div>
-
-        <select
-          aria-label="Filter by category"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="rounded-xl border border-borderc bg-elevated px-3 py-2 text-xs font-medium text-primary"
-        >
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              Category: {c}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-borderc bg-elevated px-3 py-2 text-xs font-medium text-primary"
-        >
-          <option value="All">Status: All</option>
-          <option value="Not Started">Not Started</option>
-          <option value="Currently Learning">Currently Learning</option>
-          <option value="Familiar">Familiar</option>
-          <option value="Proficient">Proficient</option>
-        </select>
-      </Card>
-
-      {/* Grouped Skill Cards */}
-      <div className="space-y-6">
-        {groupedSkills.map(([catName, catSkills]) => (
-          <div key={catName} className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-primary">{catName}</h2>
-              <span className="text-xs text-muted">{catSkills.length} skills</span>
-            </div>
-
-            <div className="grid gap-3">
-              {catSkills.map((sk) => (
-                <Card key={sk.id} className="p-4">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="space-y-1.5 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-primary">
-                          <Link to={`/skills/${sk.id}`} className="hover:text-violet-400 transition">
-                            {sk.skillName}
-                          </Link>
-                        </h3>
-                        <Badge
-                          variant={
-                            sk.importanceLevel === 'Essential'
-                              ? 'rose'
-                              : sk.importanceLevel === 'Important'
-                                ? 'violet'
-                                : 'neutral'
-                          }
-                        >
-                          {sk.importanceLevel} ({sk.importanceWeight}x)
-                        </Badge>
-                        <Badge variant="cyan">{sk.proficiencyLevel}</Badge>
-                        {sk.validationTier !== 'self_reported' && (
-                          <Badge variant={sk.validationTier === 'project_demonstrated' ? 'emerald' : 'violet'}>
-                            {sk.validationTier === 'project_demonstrated'
-                              ? 'Project-Demonstrated'
-                              : 'Assessment-Verified'}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs sm:text-sm text-secondary">{sk.description}</p>
-                      <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-                        <span className="text-muted">Est. {sk.estimatedHours} hrs</span>
-                        <Link
-                          to={`/skills/${sk.id}`}
-                          className="font-semibold text-violet-400 hover:underline"
-                        >
-                          Open Lesson & Verify →
-                        </Link>
-                        <a
-                          href={sk.resourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-cyan-500 dark:text-cyan-400 hover:underline"
-                        >
-                          {sk.resourceLabel} <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
+          <Card className="space-y-4">
+            <h2 className="text-base font-bold text-primary flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-rose-500" /> Critical Missing Essential Skills
+            </h2>
+            {readiness.criticalMissingSkills.length === 0 ? (
+              <p className="text-sm text-[#16A34A] font-semibold">All Essential skills are Proficient!</p>
+            ) : (
+              <div className="space-y-2.5">
+                {readiness.criticalMissingSkills.map((sk) => (
+                  <div
+                    key={sk.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-borderc bg-canvas/60 px-3.5 py-2.5 text-xs sm:text-sm"
+                  >
+                    <div>
+                      <span className="font-bold text-primary">{sk.skillName}</span>
+                      <span className="text-xs text-muted ml-2">({sk.status})</span>
                     </div>
-
-                    {/* 4-state Interactive Proficiency Selector */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 shrink-0">
-                      {STATUS_OPTIONS.map((opt) => {
-                        const isActive = sk.status === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            disabled={savingSkillId === sk.id}
-                            onClick={() => handleStatusChange(sk.id, opt.value)}
-                            className={`rounded-xl border px-2.5 py-2 text-center transition text-xs font-medium ${
-                              isActive
-                                ? opt.activeCls
-                                : 'border-borderc bg-elevated/45 text-secondary hover:text-primary hover:border-violet-500/40'
-                            }`}
-                          >
-                            <span className="block">{opt.label}</span>
-                            <span className="text-[10px] opacity-75">{opt.pct}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <Link to={`/skills/${sk.id}`} className="text-xs font-bold text-[#7766D8] hover:underline shrink-0">
+                      Learn →
+                    </Link>
                   </div>
-                </Card>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Tab 3: Recommended Next Skills */}
+      {activeTab === 'priorities' && recommendations && (
+        <div className="space-y-4">
+          <p className="text-xs text-muted">{recommendations.engineLabel}</p>
+          <div className="grid gap-6 md:grid-cols-3">
+            {recommendations.nextSkills.map((rec, idx) => (
+              <Card key={rec.id} className="flex flex-col justify-between space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Badge variant="yellow">Priority #{idx + 1}</Badge>
+                    <span className="text-xs text-muted">{rec.estimatedDuration}</span>
+                  </div>
+                  <h3 className="text-lg font-bold text-primary flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4 text-[#7766D8]" /> {rec.skillName}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-secondary">{rec.whyImportant}</p>
+                  <p className="text-xs text-muted">{rec.whyNow}</p>
+                </div>
+
+                <div className="pt-4 border-t border-borderc flex items-center justify-between">
+                  <Link to={`/skills/${rec.id}`}>
+                    <Button size="sm">Open Lesson</Button>
+                  </Link>
+                  <a
+                    href={rec.resourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-secondary hover:text-primary inline-flex items-center gap-1"
+                  >
+                    Docs <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </Card>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

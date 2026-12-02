@@ -67,11 +67,11 @@ export const api = {
       name: string;
       email: string;
       password: string;
-      college: string;
-      academicYear: string;
-      department: string;
-      preferredDomain: string;
-      weeklyHours: number;
+      college?: string;
+      academicYear?: string;
+      department?: string;
+      preferredDomain?: string;
+      weeklyHours?: number;
       activeRoleId?: string;
     }) =>
       request<{ token: string; user: User }>('/auth/signup', {

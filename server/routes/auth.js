@@ -12,11 +12,11 @@ const signupSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters'),
   email: z.string().trim().email('Please provide a valid email address').toLowerCase(),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  college: z.string().trim().min(2, 'College name is required'),
-  academicYear: z.enum(['1st Year', '2nd Year', '3rd Year', '4th Year']).default('1st Year'),
-  department: z.string().trim().min(2, 'Branch / department is required'),
-  preferredDomain: z.string().trim().min(2, 'Preferred domain is required'),
-  weeklyHours: z.coerce.number().int().min(3).max(60).default(10),
+  college: z.string().trim().optional().default(''),
+  academicYear: z.enum(['1st Year', '2nd Year', '3rd Year', '4th Year']).optional().default('1st Year'),
+  department: z.string().trim().optional().default('Computer Science'),
+  preferredDomain: z.string().trim().optional().default('Full Stack Web Development'),
+  weeklyHours: z.coerce.number().int().min(3).max(60).optional().default(10),
   activeRoleId: z.string().trim().optional(),
 });
 

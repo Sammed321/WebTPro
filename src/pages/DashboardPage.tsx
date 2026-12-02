@@ -1,36 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { toast } from 'sonner';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   ArrowRight,
-  BookOpen,
-  Calendar,
-  CalendarDays,
+  Award,
+  Briefcase,
   CheckCircle2,
   Clock,
   Compass,
-  FolderGit2,
+  Flame,
   Info,
   Layers,
   Map,
   Play,
   Sparkles,
-  Target,
+  TrendingUp,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { DashboardData } from '../types';
-import { Badge, Button, Card, PageLoader, ProgressRing } from '../components/ui/Primitives';
+import { Badge, Button, Card, PageLoader } from '../components/ui/Primitives';
 
 function getGreeting() {
   const hr = new Date().getHours();
@@ -39,48 +27,69 @@ function getGreeting() {
   return 'Good evening';
 }
 
+const TOOL_CATEGORIES = [
+  {
+    title: 'Career Discovery',
+    desc: 'Explore 12 tech paths, read full guides, and compare roles side-by-side.',
+    icon: Compass,
+    color: 'bg-[#FFF3A6] text-[#171717]',
+    links: [
+      { label: 'Explore Careers', to: '/roles' },
+      { label: 'Career Journey', to: '/journey' },
+    ],
+  },
+  {
+    title: 'Skill Development',
+    desc: 'Assess current knowledge, identify gaps, and learn through verified lessons.',
+    icon: Layers,
+    color: 'bg-[#7766D8]/15 text-[#5B48C8] dark:text-[#A598F5]',
+    links: [
+      { label: 'Skill Assessment', to: '/assessment' },
+      { label: 'Learning Hub', to: '/skills' },
+      { label: 'Resources', to: '/resources' },
+    ],
+  },
+  {
+    title: 'Career Planning',
+    desc: 'Follow your 5-phase sequence and schedule balanced weekly study sessions.',
+    icon: Map,
+    color: 'bg-[#39B8A5]/15 text-[#1D8C7B] dark:text-[#5FD4C3]',
+    links: [
+      { label: 'My Roadmap', to: '/roadmap' },
+      { label: 'Weekly Planner', to: '/weekly-planner' },
+    ],
+  },
+  {
+    title: 'Career Preparation',
+    desc: 'Build skill-matched projects and complete internship & interview checklists.',
+    icon: Briefcase,
+    color: 'bg-[#16A34A]/15 text-[#15803D] dark:text-[#4ADE80]',
+    links: [
+      { label: 'Projects', to: '/projects' },
+      { label: 'Internship Readiness', to: '/internship' },
+      { label: 'Interview Prep', to: '/interview-prep' },
+    ],
+  },
+];
+
 export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDashboard = () => {
+  useEffect(() => {
     api.dashboard
       .get()
       .then(setData)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load dashboard'))
       .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    loadDashboard();
   }, []);
 
-  const handleToggleWeeklyTask = async (taskId: string, currentDone: boolean) => {
-    if (!data) return;
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            weeklyPlanPreview: prev.weeklyPlanPreview.map((t) =>
-              t.id === taskId ? { ...t, completed: !currentDone } : t
-            ),
-          }
-        : prev
-    );
-    try {
-      await api.planner.updateTask(taskId, { completed: !currentDone });
-    } catch {
-      toast.error('Could not update weekly task');
-      loadDashboard();
-    }
-  };
-
-  if (loading) return <PageLoader label="Preparing your personal career mentor..." />;
+  if (loading) return <PageLoader label="Loading your career mentor dashboard..." />;
   if (error || !data) {
     return (
       <Card className="p-8 text-center">
-        <p className="text-rose-400 font-medium">{error || 'Unable to load dashboard'}</p>
+        <p className="text-rose-500 font-medium">{error || 'Unable to load dashboard'}</p>
       </Card>
     );
   }
@@ -88,366 +97,307 @@ export function DashboardPage() {
   const {
     user,
     activeRole,
-    targetDate,
     nextBestAction,
-    journeyStages,
     continueLearning,
-    weeklyPlanPreview,
+    upcomingMilestones,
+    recommendations,
     widgets,
     readiness,
     weeklyActivity,
   } = data;
 
-  const isGuided = user.learningMode !== 'advanced';
   const firstName = user.name.replace(' (Sample Profile)', '').split(' ')[0];
 
   return (
-    <div className="space-y-6">
-      {/* A. Welcome Section & B. Your Career Goal */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-            <Badge variant={isGuided ? 'emerald' : 'violet'}>
-              {isGuided ? 'Guided Mode' : 'Advanced Mode'}
-            </Badge>
-            <Badge variant="cyan">{user.academicYear}</Badge>
-            {user.isDemo && <Badge variant="amber">Sample Student Journey</Badge>}
+    <div className="space-y-10">
+      {/* SECTION 1 — WELCOME */}
+      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="yellow">{activeRole.roleName}</Badge>
+            <span className="text-xs text-muted font-medium">{user.weeklyHours} hrs/week goal</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-primary">
-            {getGreeting()}, {firstName}. Let's make progress today.
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-primary">
+            {getGreeting()}, {firstName}!
           </h1>
+          <p className="text-sm sm:text-base text-secondary">
+            Let's make progress toward your dream career.
+          </p>
         </div>
 
-        {/* Career Goal Summary Pill */}
-        <Card className="p-3.5 sm:px-5 flex flex-wrap items-center gap-4 bg-surface/90">
-          <div>
-            <span className="text-[11px] uppercase tracking-wider text-muted font-semibold block">
-              Your Career Goal
-            </span>
-            <Link
-              to={`/roles/${activeRole.id}`}
-              className="text-sm font-bold text-primary hover:text-violet-400 transition"
-            >
-              {activeRole.roleName} →
-            </Link>
-          </div>
-          <div className="h-8 w-px bg-borderc hidden sm:block" />
-          <div className="text-xs text-secondary space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-cyan-400" />
-              <span>{user.weeklyHours} hrs / week</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5 text-violet-400" />
-              <span>Est. target: {targetDate}</span>
-            </div>
-          </div>
-        </Card>
-      </div>
+        <Link to={nextBestAction.targetPath} className="shrink-0">
+          <Button size="lg">
+            <Play className="h-4 w-4" /> {nextBestAction.ctaLabel}
+          </Button>
+        </Link>
+      </section>
 
-      {/* C. YOUR NEXT ACTION (Hero Focus Card) */}
-      <Card className="p-6 sm:p-7 bg-gradient-to-br from-violet-600/20 via-surface to-cyan-500/12 border-violet-500/40 shadow-glow">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="violet">
-                <Sparkles className="h-3.5 w-3.5" /> What Should I Do Next?
-              </Badge>
-              <span className="text-xs text-secondary">{nextBestAction.whereYouAre}</span>
+      {/* SECTION 2 — PROGRESS OVERVIEW (4 Equal Cards) */}
+      <section aria-label="Progress Overview" className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <Card className="flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted">
+              <span>Readiness Score</span>
+              <TrendingUp className="h-4 w-4 text-[#39B8A5]" />
             </div>
+            <div className="mt-4">
+              <p className="text-3xl font-extrabold text-primary">{widgets.readinessScore}%</p>
+              <p className="text-xs font-medium text-[#39B8A5] mt-1">{widgets.readinessLevel}</p>
+            </div>
+          </Card>
 
-            <h2 className="text-xl sm:text-2xl font-bold text-primary">{nextBestAction.title}</h2>
-            <p className="text-sm text-secondary leading-relaxed">{nextBestAction.whyItMatters}</p>
+          <Card className="flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted">
+              <span>Skills Completed</span>
+              <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
+            </div>
+            <div className="mt-4">
+              <p className="text-3xl font-extrabold text-primary">
+                {widgets.skillsCompleted}{' '}
+                <span className="text-lg font-semibold text-muted">/ {widgets.totalSkills}</span>
+              </p>
+              <p className="text-xs text-secondary mt-1">{widgets.skillsRemaining} skills remaining</p>
+            </div>
+          </Card>
 
-            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-xs text-secondary">
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-cyan-400" /> Est. time: <strong className="text-primary">{nextBestAction.estimatedTime}</strong>
+          <Card className="flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted">
+              <span>Roadmap Progress</span>
+              <Map className="h-4 w-4 text-[#7766D8]" />
+            </div>
+            <div className="mt-4">
+              <p className="text-3xl font-extrabold text-primary">{widgets.roadmapCompletion}%</p>
+              <p className="text-xs text-secondary mt-1">5-phase learning plan</p>
+            </div>
+          </Card>
+
+          <Card className="flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-muted">
+              <span>Learning Streak</span>
+              <Flame className="h-4 w-4 text-[#F9D83D]" />
+            </div>
+            <div className="mt-4">
+              <p className="text-3xl font-extrabold text-primary">{widgets.learningStreak} days</p>
+              <p className="text-xs text-secondary mt-1">Consistent weekly habit</p>
+            </div>
+          </Card>
+        </div>
+
+        <p className="flex items-center gap-2 text-xs text-muted pt-1">
+          <Info className="h-3.5 w-3.5 text-[#39B8A5] shrink-0" />
+          <span>{readiness.disclaimer}</span>
+        </p>
+      </section>
+
+      {/* SECTION 3 — CONTINUE LEARNING (Single Focused Next Step Card) */}
+      <section aria-label="Continue Learning">
+        <div className="rounded-3xl bg-[#F9D83D] text-[#171717] p-6 sm:p-8 shadow-glow relative overflow-hidden">
+          <div className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-[#FFF3A6]/70" />
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-3 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#171717] text-white px-3 py-1 text-xs font-bold uppercase tracking-wider">
+                <Sparkles className="h-3.5 w-3.5 text-[#F9D83D]" /> Continue Learning · Your Next Step
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Target className="h-3.5 w-3.5 text-emerald-400" /> Outcome: {nextBestAction.expectedOutcome}
-              </span>
+
+              <h2 className="text-2xl sm:text-3xl font-extrabold">{nextBestAction.title}</h2>
+              <p className="text-sm sm:text-base text-[#171717]/85 leading-relaxed">
+                {nextBestAction.whyItMatters}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-6 pt-1 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-4 w-4" /> Est. {nextBestAction.estimatedTime}
+                </span>
+                {continueLearning && (
+                  <span>
+                    Current milestone: {continueLearning.phase} ({widgets.roadmapCompletion}% done)
+                  </span>
+                )}
+              </div>
             </div>
 
-            <p className="text-xs text-muted">
-              Next after this: {nextBestAction.whatHappensAfter}
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
-            <Link to={nextBestAction.targetPath}>
-              <Button size="lg" className="w-full">
-                <Play className="h-4 w-4" /> {nextBestAction.ctaLabel}
+            <Link to={nextBestAction.targetPath} className="shrink-0">
+              <Button variant="secondary" size="lg">
+                Continue Learning <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
-            {nextBestAction.secondaryPath && (
-              <Link to={nextBestAction.secondaryPath}>
-                <Button variant="outline" size="md" className="w-full">
-                  {nextBestAction.secondaryLabel}
-                </Button>
-              </Link>
-            )}
           </div>
         </div>
-      </Card>
+      </section>
 
-      {/* D. YOUR JOURNEY (Visual 5-Step Progress Tracker) */}
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+      {/* SECTION 4 — YOUR CAREER ROADMAP (Next 3 Milestones Only) */}
+      <section aria-label="Your Career Roadmap" className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-base font-semibold text-primary">Your Journey</h3>
-            <p className="text-xs text-secondary">
-              Follow each stage in order—click any step to continue or review.
-            </p>
+            <h2 className="text-xl font-extrabold text-primary">Your Career Roadmap</h2>
+            <p className="text-sm text-secondary mt-0.5">Next upcoming milestones for {activeRole.roleName}</p>
           </div>
-          <Link to="/journey" className="text-xs font-semibold text-violet-400 hover:underline">
-            View Full 10-Step Guide →
+          <Link to="/roadmap">
+            <Button variant="outline" size="sm">
+              View Full Roadmap <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
           </Link>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {journeyStages.map((st, idx) => (
-            <Link
-              key={st.id}
-              to={st.path}
-              className={`rounded-xl border p-3.5 transition ${
-                st.status === 'completed'
-                  ? 'border-emerald-500/35 bg-emerald-500/10'
-                  : st.status === 'active'
-                    ? 'border-violet-500/45 bg-violet-500/10'
-                    : 'border-borderc bg-elevated/45 hover:border-violet-500/30'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="text-[11px] font-bold text-muted">STEP {idx + 1}</span>
-                {st.status === 'completed' ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                ) : (
-                  <Badge variant={st.status === 'active' ? 'violet' : 'neutral'}>
-                    {st.status === 'active' ? 'Current' : 'Next'}
-                  </Badge>
-                )}
+        {upcomingMilestones.length > 0 ? (
+          <div className="grid gap-6 md:grid-cols-3">
+            {upcomingMilestones.slice(0, 3).map((m) => (
+              <Card key={m.id} interactive className="flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="violet">{m.phase}</Badge>
+                    <span className="text-xs text-muted">{m.duration}</span>
+                  </div>
+                  <h3 className="text-base font-bold text-primary pt-1">{m.title}</h3>
+                  <p className="text-xs sm:text-sm text-secondary line-clamp-2">{m.whatYouWillLearn}</p>
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-borderc flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted">
+                    {m.unlocked ? 'Ready to learn' : 'Unlocks after prior phase'}
+                  </span>
+                  <Link to="/roadmap" className="text-xs font-bold text-[#7766D8] hover:underline">
+                    Open →
+                  </Link>
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <Card className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Award className="h-6 w-6 text-[#16A34A]" />
+              <div>
+                <p className="text-base font-bold text-primary">All 5 roadmap phases completed!</p>
+                <p className="text-xs text-secondary">Move to Internship Readiness for applications & mock interviews.</p>
               </div>
-              <p className="text-sm font-semibold text-primary">{st.label}</p>
-              <p className="text-xs text-secondary mt-0.5">{st.detail}</p>
+            </div>
+            <Link to="/internship">
+              <Button size="sm">Open Internship Center</Button>
             </Link>
+          </Card>
+        )}
+      </section>
+
+      {/* SECTION 5 — RECOMMENDED ACTIONS (2–3 Priorities) & ORGANIZED TOOL CATEGORIES */}
+      <section aria-label="Recommended Actions" className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-extrabold text-primary">Recommended Actions</h2>
+            <p className="text-sm text-secondary mt-0.5">Top skill priorities based on your current gaps</p>
+          </div>
+          <Link to="/assessment">
+            <Button variant="outline" size="sm">
+              View All Skills <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-3">
+          {recommendations.nextSkills.slice(0, 3).map((rec) => (
+            <Card key={rec.id} interactive className="flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant={rec.importanceLevel === 'Essential' ? 'rose' : 'yellow'}>
+                    {rec.importanceLevel}
+                  </Badge>
+                  <span className="text-xs text-muted">{rec.estimatedDuration}</span>
+                </div>
+                <h3 className="text-base font-bold text-primary pt-1">{rec.skillName}</h3>
+                <p className="text-xs sm:text-sm text-secondary line-clamp-2">{rec.whyNow}</p>
+              </div>
+
+              <div className="mt-5 pt-4 border-t border-borderc flex items-center justify-between">
+                <span className="text-xs text-muted">{rec.category}</span>
+                <Link to={`/skills/${rec.id}`} className="text-xs font-bold text-[#7766D8] hover:underline">
+                  Start Lesson →
+                </Link>
+              </div>
+            </Card>
           ))}
         </div>
-      </Card>
+      </section>
 
-      {/* E. YOUR PROGRESS + F. CONTINUE LEARNING */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-7 flex flex-col justify-between">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-5">
-              <ProgressRing value={widgets.readinessScore} size={102} strokeWidth={9} label="Readiness" />
-              <div className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted">Your Progress</span>
-                <p className="text-lg font-bold text-primary">{widgets.readinessLevel}</p>
-                <p className="text-xs text-secondary">
-                  Roadmap completion: <strong className="text-cyan-400">{widgets.roadmapCompletion}%</strong>
-                </p>
-              </div>
+      {/* Organized Tool Categories (Clean 4-Group Directory) */}
+      <section aria-label="Career Tools Directory" className="space-y-4">
+        <div>
+          <h2 className="text-xl font-extrabold text-primary">Explore Workspace Tools</h2>
+          <p className="text-sm text-secondary mt-0.5">Every tool organized by what you want to accomplish</p>
+        </div>
+
+        <div className="grid gap-6 sm:grid-cols-2">
+          {TOOL_CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            return (
+              <Card key={cat.title} className="flex flex-col justify-between">
+                <div className="flex items-start gap-4">
+                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${cat.color}`}>
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-primary">{cat.title}</h3>
+                    <p className="text-xs sm:text-sm text-secondary mt-1">{cat.desc}</p>
+                  </div>
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-borderc flex flex-wrap gap-3">
+                  {cat.links.map((lnk) => (
+                    <Link
+                      key={lnk.to}
+                      to={lnk.to}
+                      className="text-xs font-bold text-primary hover:text-[#7766D8] inline-flex items-center gap-1"
+                    >
+                      {lnk.label} <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* SECTION 6 — WEEKLY ACTIVITY */}
+      <section aria-label="Weekly Activity">
+        <Card className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-xl font-extrabold text-primary">Weekly Activity</h2>
+              <p className="text-sm text-secondary mt-0.5">Study minutes logged across the last 7 days</p>
             </div>
-
-            <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="rounded-xl bg-elevated/70 p-2.5 border border-borderc">
-                <p className="text-lg font-bold text-emerald-400">{widgets.skillsCompleted}</p>
-                <p className="text-[11px] text-secondary">Mastered</p>
-              </div>
-              <div className="rounded-xl bg-elevated/70 p-2.5 border border-borderc">
-                <p className="text-lg font-bold text-amber-400">{widgets.skillsLearning}</p>
-                <p className="text-[11px] text-secondary">Learning</p>
-              </div>
-              <div className="rounded-xl bg-elevated/70 p-2.5 border border-borderc">
-                <p className="text-lg font-bold text-primary">{widgets.skillsRemaining}</p>
-                <p className="text-[11px] text-secondary">Remaining</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-borderc flex items-start gap-2 text-[11px] text-muted">
-            <Info className="h-3.5 w-3.5 text-cyan-400 shrink-0 mt-0.5" />
-            <span>{readiness.disclaimer}</span>
-          </div>
-        </Card>
-
-        {/* Continue Learning */}
-        <Card className="lg:col-span-5 flex flex-col justify-between">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-cyan-400">Continue Learning</span>
-            {continueLearning ? (
-              <div className="mt-2 space-y-2">
-                <p className="text-xs font-medium text-muted">{continueLearning.phase}</p>
-                <h3 className="text-base font-bold text-primary">{continueLearning.title}</h3>
-                <p className="text-xs text-secondary line-clamp-2">{continueLearning.whatYouWillLearn}</p>
-                <p className="text-xs text-muted">Est. duration: {continueLearning.duration}</p>
-              </div>
-            ) : (
-              <div className="mt-2">
-                <h3 className="text-base font-bold text-emerald-400">All Roadmap Milestones Complete!</h3>
-                <p className="text-xs text-secondary mt-1">
-                  Head to the Internship Readiness Center to finalize applications and mock interviews.
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-borderc flex justify-end">
-            <Link to={continueLearning ? '/roadmap' : '/internship'}>
-              <Button size="sm" variant="outline">
-                {continueLearning ? 'Continue Milestone' : 'Open Internship Prep'} <ArrowRight className="h-3.5 w-3.5" />
+            <Link to="/weekly-planner">
+              <Button variant="outline" size="sm">
+                Open Weekly Planner <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </Link>
           </div>
-        </Card>
-      </div>
 
-      {/* G. WEEKLY PLAN + H. QUICK ACTIONS */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-base font-semibold text-primary flex items-center gap-2">
-                <CalendarDays className="h-4 w-4 text-violet-400" /> This Week's Study Plan
-              </h3>
-              <p className="text-xs text-secondary">Small focused sessions balanced for {user.weeklyHours} hrs/week</p>
-            </div>
-            <Link to="/planner" className="text-xs font-semibold text-cyan-400 hover:underline">
-              Open Weekly Planner →
-            </Link>
-          </div>
-
-          <div className="space-y-2">
-            {weeklyPlanPreview.slice(0, 4).map((task) => (
-              <label
-                key={task.id}
-                className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-xs sm:text-sm cursor-pointer transition ${
-                  task.completed
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-secondary line-through'
-                    : 'border-borderc bg-elevated/50 text-primary hover:border-violet-500/40'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={task.completed}
-                    onChange={() => handleToggleWeeklyTask(task.id, task.completed)}
-                    className="h-4 w-4 rounded accent-violet-500 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <span className="font-semibold text-cyan-400 mr-2">{task.dayOfWeek}:</span>
-                    <span className="truncate">{task.title}</span>
-                  </div>
-                </div>
-                <span className="text-xs text-muted shrink-0">{task.durationMinutes}m</span>
-              </label>
-            ))}
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={weeklyActivity} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="weeklyWarmFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#F9D83D" stopOpacity={0.5} />
+                    <stop offset="95%" stopColor="#F9D83D" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(102,102,102,0.14)" />
+                <XAxis dataKey="day" tick={{ fontSize: 12, fill: '#666666' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 12, fill: '#666666' }} axisLine={false} tickLine={false} />
+                <Tooltip />
+                <Area
+                  type="monotone"
+                  dataKey="minutes"
+                  name="Minutes Studied"
+                  stroke="#171717"
+                  strokeWidth={2.5}
+                  fill="url(#weeklyWarmFill)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
         </Card>
-
-        <Card className="lg:col-span-5 flex flex-col justify-between">
-          <div>
-            <h3 className="text-base font-semibold text-primary mb-3">Quick Actions</h3>
-            <div className="grid gap-2.5">
-              {[
-                { to: '/roles', icon: Compass, label: 'Explore careers & full role guides' },
-                { to: '/roadmap', icon: Map, label: 'Continue educational roadmap' },
-                { to: '/assessment', icon: Layers, label: 'View skill gaps & assessment' },
-                { to: '/resources', icon: BookOpen, label: 'Find verified learning resources' },
-                { to: '/projects', icon: FolderGit2, label: 'Explore recommended projects' },
-              ].map((qa) => {
-                const Icon = qa.icon;
-                return (
-                  <Link
-                    key={qa.to}
-                    to={qa.to}
-                    className="flex items-center justify-between rounded-xl border border-borderc bg-elevated/50 px-3.5 py-2.5 text-sm font-medium text-primary hover:border-violet-500/45 hover:bg-elevated transition"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4 text-violet-400" /> {qa.label}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted" />
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Advanced Mode Analytics (hidden in Guided Mode so beginners aren't overwhelmed) */}
-      {!isGuided && (
-        <div className="space-y-4 pt-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-primary">Advanced Analytics & Verification Breakdown</h3>
-            <div className="flex gap-2 text-xs">
-              <Badge variant="cyan">Assessment-Verified: {readiness.counts.assessmentVerified}</Badge>
-              <Badge variant="emerald">Project-Demonstrated: {readiness.counts.projectDemonstrated}</Badge>
-            </div>
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
-              <h4 className="text-sm font-semibold text-primary mb-3">Category Mastery (%)</h4>
-              <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={readiness.categories} margin={{ top: 8, right: 8, left: -18, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-                    <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#94A3B8' }} interval={0} angle={-10} height={45} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#94A3B8' }} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0D1322',
-                        borderColor: '#334155',
-                        borderRadius: 12,
-                        color: '#F8FAFC',
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar dataKey="score" name="Mastery %" fill="#8B5CF6" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-
-            <Card>
-              <h4 className="text-sm font-semibold text-primary mb-3">7-Day Study Minutes Logged</h4>
-              <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={weeklyActivity} margin={{ top: 8, right: 8, left: -18, bottom: 8 }}>
-                    <defs>
-                      <linearGradient id="activityFillAdv" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#06B6D4" stopOpacity={0.4} />
-                        <stop offset="95%" stopColor="#06B6D4" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
-                    <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#94A3B8' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#94A3B8' }} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0D1322',
-                        borderColor: '#334155',
-                        borderRadius: 12,
-                        color: '#F8FAFC',
-                        fontSize: 12,
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="minutes"
-                      name="Minutes"
-                      stroke="#06B6D4"
-                      strokeWidth={2.5}
-                      fill="url(#activityFillAdv)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
+      </section>
     </div>
   );
 }

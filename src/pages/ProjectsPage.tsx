@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Clock, FolderGit2, Layers, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock, FolderGit2 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { RecommendedProject } from '../types';
 import { Badge, Button, Card, EmptyState, Modal, PageLoader } from '../components/ui/Primitives';
@@ -56,70 +56,65 @@ export function ProjectsPage() {
     }
   };
 
-  if (loading) return <PageLoader label="Matching portfolio projects to your skill graph..." />;
+  if (loading) return <PageLoader label="Matching portfolio projects to your skills..." />;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <Badge variant="violet">Skill-Matched Recommendations</Badge>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">Project Recommendation Engine</h1>
-          <p className="text-sm text-secondary mt-1">
-            Projects ranked by how many required technologies you already know versus stretch skills to learn.
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <Badge variant="yellow">Skill-Matched Projects</Badge>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary">Projects</h1>
+          <p className="text-sm text-secondary max-w-2xl">
+            Recommended projects scored against the technologies you already know, organized from beginner to advanced.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-xl bg-surface border border-borderc p-1 flex">
             <button
               onClick={() => setScope('role')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                scope === 'role' ? 'bg-violet-600 text-white' : 'text-secondary hover:text-primary'
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                scope === 'role' ? 'bg-[#F9D83D] text-[#171717]' : 'text-secondary hover:text-primary'
               }`}
             >
               Active Role
             </button>
             <button
               onClick={() => setScope('all')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                scope === 'all' ? 'bg-violet-600 text-white' : 'text-secondary hover:text-primary'
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                scope === 'all' ? 'bg-[#F9D83D] text-[#171717]' : 'text-secondary hover:text-primary'
               }`}
             >
-              All 12 Roles (36)
+              All 12 Roles
             </button>
           </div>
-        </div>
-      </div>
 
-      {/* Tier Filter */}
-      <div className="flex flex-wrap gap-2">
-        {['All', 'Beginner', 'Intermediate', 'Advanced'].map((tier) => (
-          <button
-            key={tier}
-            onClick={() => setDifficulty(tier)}
-            className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
-              difficulty === tier
-                ? 'border-cyan-500 bg-cyan-500/20 text-primary'
-                : 'border-borderc bg-surface text-secondary hover:text-primary'
-            }`}
+          <select
+            aria-label="Filter projects by difficulty"
+            value={difficulty}
+            onChange={(e) => setDifficulty(e.target.value)}
+            className="rounded-xl border border-borderc bg-surface px-3.5 py-2 text-xs font-semibold text-primary"
           >
-            {tier} Tier
-          </button>
-        ))}
+            <option value="All">All Tiers</option>
+            <option value="Beginner">Beginner</option>
+            <option value="Intermediate">Intermediate</option>
+            <option value="Advanced">Advanced</option>
+          </select>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState
           icon={FolderGit2}
           title="No projects in this tier"
-          description="Switch difficulty filter to explore Beginner, Intermediate, and Advanced builds."
+          description="Switch difficulty tier to explore Beginner, Intermediate, and Advanced builds."
         />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((proj) => (
             <Card key={proj.id} interactive className="flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
                   <Badge
                     variant={
                       proj.difficulty === 'Beginner'
@@ -131,91 +126,50 @@ export function ProjectsPage() {
                   >
                     {proj.difficulty}
                   </Badge>
-                  <Badge variant="violet">{proj.matchPercentage}% Skill Match</Badge>
+                  <Badge variant="yellow">{proj.matchPercentage}% Skill Match</Badge>
                 </div>
 
-                <h2 className="text-lg font-bold text-primary">{proj.title}</h2>
-                <p className="mt-1.5 text-sm text-secondary">{proj.description}</p>
-
-                <div className="mt-3 rounded-xl border border-borderc bg-elevated/60 p-2.5 text-xs text-secondary">
-                  <Sparkles className="inline h-3.5 w-3.5 text-cyan-400 mr-1" />
-                  {proj.recommendationReason}
+                <div>
+                  <h2 className="text-lg font-bold text-primary">{proj.title}</h2>
+                  <p className="mt-1.5 text-sm text-secondary line-clamp-2">{proj.description}</p>
                 </div>
 
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {proj.technologies.map((tech) => {
-                    const known = proj.matchedSkills.some((m) => m.name === tech);
-                    return (
-                      <span
-                        key={tech}
-                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                          known
-                            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                            : 'border-borderc bg-elevated text-secondary'
-                        }`}
-                      >
-                        {tech}
-                      </span>
-                    );
-                  })}
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {proj.technologies.slice(0, 3).map((tech) => (
+                    <span
+                      key={tech}
+                      className="rounded-lg bg-canvas px-2.5 py-1 text-xs font-medium text-primary border border-borderc"
+                    >
+                      {tech}
+                    </span>
+                  ))}
+                  {proj.technologies.length > 3 && (
+                    <span className="text-xs text-muted px-1 py-1">+{proj.technologies.length - 3}</span>
+                  )}
                 </div>
               </div>
 
-              <div className="mt-5 pt-4 border-t border-borderc space-y-3">
-                <div className="flex items-center justify-between text-xs text-muted">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5" /> {proj.estimatedTime}
-                  </span>
-                  <Badge
-                    variant={
-                      proj.userStatus === 'Completed'
-                        ? 'emerald'
-                        : proj.userStatus === 'In Progress'
-                          ? 'cyan'
-                          : 'neutral'
-                    }
-                  >
-                    {proj.userStatus}
-                  </Badge>
+              <div className="mt-6 pt-4 border-t border-borderc flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <Clock className="h-3.5 w-3.5" /> {proj.estimatedTime}
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => {
-                      setSelected(proj);
-                      setRepoDraft(proj.repoUrl || '');
-                    }}
-                  >
-                    <Layers className="h-3.5 w-3.5" /> Implementation Guide
-                  </Button>
-                  {proj.userStatus !== 'Completed' ? (
-                    <Button
-                      size="sm"
-                      disabled={saving}
-                      onClick={() =>
-                        handleStatusUpdate(
-                          proj.id,
-                          proj.userStatus === 'Not Started' ? 'In Progress' : 'Completed',
-                          proj.repoUrl
-                        )
-                      }
-                    >
-                      {proj.userStatus === 'Not Started' ? 'Start' : 'Complete'}
-                    </Button>
-                  ) : (
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
-                  )}
-                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSelected(proj);
+                    setRepoDraft(proj.repoUrl || '');
+                  }}
+                >
+                  View Guide <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
               </div>
             </Card>
           ))}
         </div>
       )}
 
-      {/* Project Blueprint Modal */}
+      {/* Project Blueprint & Progress Modal */}
       <Modal
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
@@ -224,14 +178,18 @@ export function ProjectsPage() {
       >
         {selected && (
           <div className="space-y-5">
-            <div className="rounded-xl border border-borderc bg-elevated/60 p-4">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-cyan-400 mb-1">Problem Statement</h4>
+            <div className="rounded-2xl border border-borderc bg-canvas p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#7766D8] mb-1">Problem Statement</h4>
               <p className="text-sm text-primary">{selected.problemStatement}</p>
+            </div>
+
+            <div className="rounded-2xl border border-[#F9D83D] bg-[#FFF3A6]/45 p-4 text-xs text-[#171717]">
+              <strong>Why recommended:</strong> {selected.recommendationReason}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <h4 className="text-sm font-semibold text-primary mb-2">Core Features</h4>
+                <h4 className="text-sm font-bold text-primary mb-2">Suggested Features</h4>
                 <ul className="space-y-1.5 text-xs text-secondary list-disc pl-4">
                   {selected.features.map((f) => (
                     <li key={f}>{f}</li>
@@ -239,7 +197,7 @@ export function ProjectsPage() {
                 </ul>
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-primary mb-2">Skills Demonstrated</h4>
+                <h4 className="text-sm font-bold text-primary mb-2">Skills Demonstrated</h4>
                 <ul className="space-y-1.5 text-xs text-secondary list-disc pl-4">
                   {selected.skillsDemonstrated.map((s) => (
                     <li key={s}>{s}</li>
@@ -249,8 +207,8 @@ export function ProjectsPage() {
             </div>
 
             <div>
-              <h4 className="text-sm font-semibold text-primary mb-2">Suggested Implementation Steps</h4>
-              <ol className="space-y-2 text-xs text-secondary list-decimal pl-4">
+              <h4 className="text-sm font-bold text-primary mb-2">GitHub & Implementation Steps</h4>
+              <ol className="space-y-1.5 text-xs text-secondary list-decimal pl-4">
                 {selected.implementationSteps.map((step) => (
                   <li key={step}>{step}</li>
                 ))}
@@ -258,14 +216,12 @@ export function ProjectsPage() {
             </div>
 
             <div className="pt-4 border-t border-borderc space-y-3">
-              <label className="block text-xs font-medium text-secondary">
-                GitHub Repository URL (optional)
-              </label>
+              <label className="block text-xs font-semibold text-secondary">GitHub Repository URL (optional)</label>
               <input
                 value={repoDraft}
                 onChange={(e) => setRepoDraft(e.target.value)}
                 placeholder="https://github.com/username/project-repo"
-                className="w-full rounded-xl border border-borderc bg-elevated px-3.5 py-2 text-sm text-primary focus:border-violet-500 focus:outline-none"
+                className="w-full rounded-xl border border-borderc bg-canvas px-3.5 py-2.5 text-sm text-primary focus:border-[#F9D83D] focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {(['Not Started', 'In Progress', 'Completed'] as const).map((st) => (

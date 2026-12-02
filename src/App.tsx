@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -65,9 +66,10 @@ function ProtectedStandalone({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
           <Toaster position="bottom-right" richColors theme="system" />
           <Routes>
             <Route path="/" element={<LandingPage />} />
@@ -173,6 +175,14 @@ export default function App() {
               }
             />
             <Route
+              path="/weekly-planner"
+              element={
+                <ProtectedAppRoute>
+                  <WeeklyPlannerPage />
+                </ProtectedAppRoute>
+              }
+            />
+            <Route
               path="/projects"
               element={
                 <ProtectedAppRoute>
@@ -223,8 +233,9 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </ThemeProvider>
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

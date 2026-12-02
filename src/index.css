@@ -3,29 +3,33 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: 248 250 252;
-  --bg-surface: 255 255 255;
-  --bg-elevated: 241 245 249;
-  --border-subtle: 226 232 240;
-  --text-primary: 15 23 42;
-  --text-secondary: 71 85 105;
-  --text-muted: 100 116 139;
+  --bg-canvas: 255 251 234;     /* #FFFBEA Warm Cream */
+  --bg-surface: 255 255 255;    /* #FFFFFF Pure White */
+  --bg-elevated: 255 247 214;   /* Soft Cream-Yellow tint */
+  --border-subtle: 234 234 234; /* #EAEAEA Crisp Neutral Border */
+  --text-primary: 23 23 23;     /* #171717 Main Text */
+  --text-secondary: 102 102 102;/* #666666 Secondary Text */
+  --text-muted: 153 153 153;    /* #999999 Muted Text */
 }
 
 .dark {
-  --bg-canvas: 7 11 20;
-  --bg-surface: 13 19 34;
-  --bg-elevated: 19 28 48;
-  --border-subtle: 30 41 59;
+  --bg-canvas: 18 19 24;
+  --bg-surface: 26 28 36;
+  --bg-elevated: 36 39 50;
+  --border-subtle: 50 54 68;
   --text-primary: 248 250 252;
-  --text-secondary: 148 163 184;
-  --text-muted: 100 116 139;
+  --text-secondary: 180 186 198;
+  --text-muted: 130 138 152;
 }
 
 @layer base {
   html {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Manrope', 'Inter', sans-serif;
   }
 
   body {
@@ -35,31 +39,24 @@
 }
 
 @layer components {
-  .glass-panel {
-    @apply bg-surface/80 backdrop-blur-xl border border-borderc/80;
-  }
-
   .card-surface {
-    @apply bg-surface border border-borderc/80 rounded-2xl transition-all duration-200;
+    @apply bg-surface border border-borderc rounded-2xl shadow-card transition-all duration-200;
   }
 
   .card-interactive {
-    @apply card-surface hover:border-accent-violet/45 hover:shadow-glow;
+    @apply card-surface hover:-translate-y-0.5 hover:border-[#F9D83D] hover:shadow-lg;
   }
 
-  .gradient-text {
-    @apply bg-gradient-to-r from-violet-400 via-indigo-400 to-cyan-400 bg-clip-text text-transparent;
+  .browser-panel {
+    @apply bg-surface border border-borderc rounded-[28px] shadow-panel;
   }
 
-  .grid-backdrop {
-    background-image:
-      linear-gradient(to right, rgba(99, 102, 241, 0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(99, 102, 241, 0.06) 1px, transparent 1px);
-    background-size: 36px 36px;
+  .highlight-yellow {
+    @apply bg-[#F9D83D] text-[#171717] px-2 py-0.5 rounded-lg inline-block;
   }
 }
 
-/* Custom sleek scrollbar */
+/* Custom subtle scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -70,10 +67,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+  background: rgba(102, 102, 102, 0.25);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.55);
+  background: rgba(249, 216, 61, 0.85);
 }

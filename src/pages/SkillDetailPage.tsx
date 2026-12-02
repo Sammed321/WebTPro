@@ -150,13 +150,23 @@ export function SkillDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/skills" className="inline-flex items-center gap-1.5 text-sm text-secondary hover:text-primary">
-          <ArrowLeft className="h-4 w-4" /> Back to Skill Library
+          <ArrowLeft className="h-4 w-4" /> Back to Learning Hub
         </Link>
-        <Link to="/assessment">
-          <Button variant="outline" size="sm">
-            Back to Skill Assessment
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant={progress.practicalDone ? 'outline' : 'primary'}
+            onClick={() => handleEvidenceToggle('practicalDone', !progress.practicalDone)}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {progress.practicalDone ? 'Lesson Marked Complete' : 'Mark as Complete'}
           </Button>
-        </Link>
+          <Link to="/assessment">
+            <Button variant="outline" size="sm">
+              Skill Assessment
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Header */}

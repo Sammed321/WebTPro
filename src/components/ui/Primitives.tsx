@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useInView } from 'framer-motion';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
@@ -12,7 +13,7 @@ export function Card({
   interactive?: boolean;
 }) {
   return (
-    <div className={cn(interactive ? 'card-interactive' : 'card-surface', 'p-5', className)}>
+    <div className={cn(interactive ? 'card-interactive' : 'card-surface', 'rounded-[20px] p-6 min-w-0', className)}>
       {children}
     </div>
   );
@@ -24,16 +25,17 @@ export function Badge({
   className,
 }: {
   children: React.ReactNode;
-  variant?: 'neutral' | 'violet' | 'cyan' | 'emerald' | 'amber' | 'rose';
+  variant?: 'neutral' | 'yellow' | 'violet' | 'cyan' | 'emerald' | 'amber' | 'rose';
   className?: string;
 }) {
   const variants: Record<string, string> = {
-    neutral: 'bg-elevated text-secondary border-borderc',
-    violet: 'bg-violet-500/15 text-violet-600 dark:text-violet-300 border-violet-500/30',
-    cyan: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
-    emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-    rose: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+    neutral: 'bg-elevated/80 text-secondary border-borderc',
+    yellow: 'bg-[#FFF3A6] text-[#171717] border-[#F9D83D]',
+    violet: 'bg-[#7766D8]/12 text-[#5B48C8] dark:text-[#A598F5] border-[#7766D8]/30',
+    cyan: 'bg-[#39B8A5]/12 text-[#1D8C7B] dark:text-[#5FD4C3] border-[#39B8A5]/30',
+    emerald: 'bg-[#16A34A]/12 text-[#15803D] dark:text-[#4ADE80] border-[#16A34A]/30',
+    amber: 'bg-[#FFF3A6] text-[#92400E] dark:bg-amber-500/15 dark:text-amber-300 border-[#F9D83D]/70',
+    rose: 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30',
   };
 
   return (
@@ -61,24 +63,25 @@ export function Button({
 }) {
   const variants: Record<string, string> = {
     primary:
-      'bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-500 hover:to-indigo-500 shadow-glow border border-violet-500/30',
-    secondary: 'bg-elevated text-primary hover:bg-elevated/80 border border-borderc',
+      'bg-[#F9D83D] text-[#171717] font-semibold hover:bg-[#FFD928] active:scale-[0.99] shadow-glow border border-[#E6C229]',
+    secondary:
+      'bg-[#171717] text-white dark:bg-[#F9D83D] dark:text-[#171717] hover:opacity-90 border border-transparent',
     outline:
-      'bg-transparent text-primary border border-borderc hover:border-accent-violet/60 hover:bg-accent-violet/10',
-    ghost: 'bg-transparent text-secondary hover:text-primary hover:bg-elevated/60 border border-transparent',
+      'bg-surface text-primary border border-borderc hover:border-[#F9D83D] hover:bg-[#FFFBEA] dark:hover:bg-elevated',
+    ghost: 'bg-transparent text-secondary hover:text-primary hover:bg-elevated/70 border border-transparent',
   };
 
   const sizes: Record<string, string> = {
-    sm: 'px-3 py-1.5 text-xs rounded-lg',
-    md: 'px-4 py-2 text-sm rounded-xl',
-    lg: 'px-6 py-3 text-sm rounded-xl',
+    sm: 'px-3.5 py-1.5 text-xs rounded-xl',
+    md: 'px-4 py-2.5 text-sm rounded-xl',
+    lg: 'px-6 py-3 text-sm rounded-2xl',
   };
 
   return (
     <button
       {...props}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-medium transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus:ring-2 focus:ring-violet-500/50',
+        'inline-flex items-center justify-center gap-2 font-medium transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus:ring-2 focus:ring-[#F9D83D]',
         variants[variant],
         sizes[size],
         className
@@ -110,9 +113,9 @@ export function ProgressRing({
       <svg width={size} height={size} className="-rotate-90">
         <defs>
           <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#8B5CF6" />
-            <stop offset="55%" stopColor="#6366F1" />
-            <stop offset="100%" stopColor="#06B6D4" />
+            <stop offset="0%" stopColor="#F9D83D" />
+            <stop offset="55%" stopColor="#39B8A5" />
+            <stop offset="100%" stopColor="#7766D8" />
           </linearGradient>
         </defs>
         <circle
@@ -122,7 +125,7 @@ export function ProgressRing({
           fill="none"
           stroke="currentColor"
           strokeWidth={strokeWidth}
-          className="text-borderc/60"
+          className="text-borderc"
         />
         <circle
           cx={size / 2}
@@ -138,10 +141,36 @@ export function ProgressRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-2xl font-bold tracking-tight text-primary">{clamped}%</span>
+        <span className="text-2xl font-extrabold tracking-tight text-primary">{clamped}%</span>
         {label && <span className="text-[11px] font-medium text-secondary">{label}</span>}
       </div>
     </div>
+  );
+}
+
+export function AnimatedCounter({ target, suffix = '' }: { target: number; suffix?: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(ref, { once: true, amount: 0.4 });
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    if (!inView) return;
+    let frame = 0;
+    const totalFrames = 28;
+    const timer = setInterval(() => {
+      frame += 1;
+      const progress = Math.min(1, frame / totalFrames);
+      setCount(Math.round(target * progress));
+      if (frame >= totalFrames) clearInterval(timer);
+    }, 24);
+    return () => clearInterval(timer);
+  }, [inView, target]);
+
+  return (
+    <span ref={ref}>
+      {count}
+      {suffix}
+    </span>
   );
 }
 
@@ -163,25 +192,25 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
         className={cn(
-          'w-full rounded-2xl bg-surface border border-borderc shadow-2xl overflow-hidden max-h-[90vh] flex flex-col',
+          'w-full rounded-3xl bg-surface border border-borderc shadow-2xl overflow-hidden max-h-[90vh] flex flex-col',
           maxWidth
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-borderc px-6 py-4">
           <div>
-            <h3 className="text-lg font-semibold text-primary">{title}</h3>
+            <h3 className="text-lg font-bold text-primary">{title}</h3>
             {subtitle && <p className="text-sm text-secondary mt-0.5">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-secondary hover:bg-elevated hover:text-primary transition"
+            className="rounded-xl p-1.5 text-secondary hover:bg-elevated hover:text-primary transition"
           >
             <X className="h-5 w-5" />
           </button>
@@ -194,9 +223,20 @@ export function Modal({
 
 export function PageLoader({ label = 'Loading workspace...' }: { label?: string }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-secondary">
-      <div className="h-9 w-9 animate-spin rounded-full border-2 border-violet-500/30 border-t-violet-500" />
-      <p className="text-sm font-medium">{label}</p>
+    <div className="space-y-4 py-6">
+      <div className="flex items-center gap-3 text-secondary">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#F9D83D] border-t-[#171717]" />
+        <p className="text-sm font-medium">{label}</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {[1, 2, 3].map((k) => (
+          <div key={k} className="h-32 rounded-2xl bg-surface border border-borderc animate-pulse p-5">
+            <div className="h-3 w-24 rounded bg-elevated mb-3" />
+            <div className="h-6 w-40 rounded bg-elevated mb-2" />
+            <div className="h-3 w-full rounded bg-elevated" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -214,10 +254,10 @@ export function EmptyState({
 }) {
   return (
     <Card className="flex flex-col items-center justify-center py-12 text-center">
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-elevated text-violet-400">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF3A6] text-[#171717]">
         <Icon className="h-6 w-6" />
       </div>
-      <h4 className="text-base font-semibold text-primary">{title}</h4>
+      <h4 className="text-base font-bold text-primary">{title}</h4>
       <p className="mt-1 max-w-md text-sm text-secondary">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </Card>

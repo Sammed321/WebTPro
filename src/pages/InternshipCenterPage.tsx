@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowRight, Briefcase, CheckCircle2, FolderGit2, Sparkles } from 'lucide-react';
+import { ArrowRight, Briefcase, CheckCircle2, FolderGit2, Info, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
 import type { InternshipCenterData } from '../types';
 import { Badge, Button, Card, PageLoader, ProgressRing } from '../components/ui/Primitives';
@@ -13,6 +13,9 @@ export function InternshipCenterPage({
 }) {
   const [data, setData] = useState<InternshipCenterData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'report' | 'portfolio' | 'interview'>(
+    focusMode === 'interview' ? 'interview' : focusMode === 'resume' ? 'portfolio' : 'report'
+  );
 
   const loadCenter = () => {
     api.internship
@@ -26,9 +29,12 @@ export function InternshipCenterPage({
     loadCenter();
   }, []);
 
+  useEffect(() => {
+    setTab(focusMode === 'interview' ? 'interview' : focusMode === 'resume' ? 'portfolio' : 'report');
+  }, [focusMode]);
+
   const handleToggle = async (section: string, itemKey: string, nextCompleted: boolean) => {
     if (!data) return;
-    // Optimistic update
     setData((prev) => {
       if (!prev) return prev;
       let totalDone = 0;
@@ -63,177 +69,178 @@ export function InternshipCenterPage({
     }
   };
 
-  if (loading || !data) return <PageLoader label="Loading Internship Readiness Center..." />;
+  if (loading || !data) return <PageLoader label="Generating internship readiness report..." />;
+
+  const portfolioSections = data.sections.filter((s) => ['resume', 'github', 'applications'].includes(s.id));
+  const interviewSections = data.sections.filter((s) => ['dsa', 'cs', 'interview', 'mock'].includes(s.id));
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <div className="space-y-8">
       <div>
-        <Badge variant="cyan">
-          {focusMode === 'interview'
-            ? 'Technical & DSA Prep'
-            : focusMode === 'resume'
-              ? 'ATS Resume & GitHub Proof'
-              : 'Internship Preparation Workspace'}
-        </Badge>
-        <h1 className="mt-2 text-2xl sm:text-3xl font-bold text-primary">
+        <Badge variant="yellow">Career Preparation</Badge>
+        <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-primary">
           {focusMode === 'interview'
             ? 'Interview Preparation'
             : focusMode === 'resume'
-              ? 'Resume & Portfolio Builder'
-              : 'Internship Readiness Center'}
+              ? 'Resume & Portfolio'
+              : 'Internship Readiness'}
         </h1>
         <p className="text-sm text-secondary mt-1">
-          Track resume quality, GitHub portfolio hygiene, DSA patterns, Core CS subjects, mock interviews, and applications.
+          Structured preparation report, resume & GitHub checklists, DSA topics, and mock interview tracking.
         </p>
       </div>
 
-      {/* Top Overview */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5 flex items-center gap-5 bg-gradient-to-br from-indigo-600/15 via-surface to-cyan-500/10">
-          <ProgressRing value={data.overallPrepPercent} size={110} strokeWidth={10} label="Prep Checklist" />
+      {/* Overview Card */}
+      <Card className="p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="flex items-center gap-6">
+          <ProgressRing value={data.overallPrepPercent} size={108} strokeWidth={10} label="Prep Score" />
           <div className="space-y-1.5">
             <Badge variant="violet">{data.roleName}</Badge>
-            <p className="text-base font-bold text-primary">
-              {data.completedItems} of {data.totalItems} prep tasks complete
+            <p className="text-lg font-extrabold text-primary">
+              {data.completedItems} of {data.totalItems} preparation tasks complete
             </p>
             <p className="text-xs text-secondary">
-              Skill Readiness: <strong className="text-primary">{data.readinessScore}%</strong> ({data.readinessLevel})
-            </p>
-            <p className="text-xs text-secondary">
-              Completed Projects: <strong className="text-emerald-400">{data.completedProjectsCount}</strong>
+              Technical Skill Readiness: <strong>{data.readinessScore}%</strong> ({data.readinessLevel}) · Completed
+              Projects: <strong>{data.completedProjectsCount}</strong>
             </p>
           </div>
-        </Card>
-
-        <Card className="lg:col-span-7">
-          <h2 className="text-sm font-semibold text-primary mb-3 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-400" /> Personalized Action Priorities
-          </h2>
-          <div className="space-y-2.5">
-            {data.personalizedActions.map((act) => (
-              <div
-                key={act.title}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-borderc bg-elevated/55 p-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={act.priority === 'High' ? 'rose' : 'amber'}>{act.priority} Priority</Badge>
-                    <span className="text-sm font-semibold text-primary">{act.title}</span>
-                  </div>
-                  <p className="text-xs text-secondary mt-1">{act.detail}</p>
-                </div>
-                <Link to={act.actionPath} className="shrink-0">
-                  <Button variant="outline" size="sm">
-                    {act.actionLabel} <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
-                </Link>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      {/* Live Project Completion Tracker */}
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 className="text-base font-semibold text-primary flex items-center gap-2">
-              <FolderGit2 className="h-4 w-4 text-cyan-400" /> Project Completion Tracker ({data.roleName})
-            </h2>
-            <p className="text-xs text-secondary">Synced live with your Project Recommendation Engine.</p>
-          </div>
-          <Link to="/projects">
-            <Button size="sm" variant="outline">
-              Manage Projects <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          {data.projectTracker.map((p) => (
-            <div key={p.id} className="rounded-xl border border-borderc bg-elevated/60 p-3.5">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <Badge variant="neutral">{p.difficulty}</Badge>
-                <Badge
-                  variant={
-                    p.status === 'Completed' ? 'emerald' : p.status === 'In Progress' ? 'cyan' : 'neutral'
-                  }
-                >
-                  {p.status}
-                </Badge>
-              </div>
-              <p className="text-sm font-semibold text-primary">{p.title}</p>
-              {p.repoUrl && (
-                <a
-                  href={p.repoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-cyan-400 hover:underline mt-1 inline-block"
-                >
-                  View GitHub Repo →
-                </a>
-              )}
-            </div>
-          ))}
+        <div className="rounded-2xl bg-canvas border border-borderc p-3.5 max-w-sm flex items-start gap-2 text-xs text-secondary">
+          <Info className="h-4 w-4 text-[#39B8A5] shrink-0 mt-0.5" />
+          <span>
+            This readiness report guides your preparation priorities and does not guarantee internship placement.
+          </span>
         </div>
       </Card>
 
-      {/* Interactive Prep Sections */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        {data.sections
-          .filter((sec) => {
-            if (focusMode === 'interview') return ['dsa', 'cs', 'interview', 'mock'].includes(sec.id);
-            if (focusMode === 'resume') return ['resume', 'github', 'applications'].includes(sec.id);
-            return true;
-          })
-          .map((sec) => (
-          <Card key={sec.id} className="flex flex-col justify-between">
-            <div>
-              <div className="flex items-start justify-between gap-3 mb-2">
+      {/* Clean Progressive Disclosure Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-borderc pb-3">
+        {[
+          { id: 'report', label: 'Readiness Report & Projects' },
+          { id: 'portfolio', label: 'Resume, GitHub & Applications' },
+          { id: 'interview', label: 'DSA, Core CS & Mock Interviews' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as typeof tab)}
+            className={`rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition ${
+              tab === t.id
+                ? 'bg-[#F9D83D] text-[#171717]'
+                : 'bg-surface text-secondary border border-borderc hover:text-primary'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab 1: Readiness Report & Project Tracker */}
+      {tab === 'report' && (
+        <div className="space-y-8">
+          <div className="space-y-4">
+            <h2 className="text-lg font-extrabold text-primary flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#7766D8]" /> Recommended Improvements & Next Steps
+            </h2>
+            <div className="grid gap-4">
+              {data.personalizedActions.map((act) => (
+                <Card key={act.title} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <Badge variant={act.priority === 'High' ? 'rose' : 'amber'}>{act.priority} Priority</Badge>
+                    <h3 className="text-base font-bold text-primary pt-1">{act.title}</h3>
+                    <p className="text-xs sm:text-sm text-secondary">{act.detail}</p>
+                  </div>
+                  <Link to={act.actionPath} className="shrink-0">
+                    <Button variant="outline" size="sm">
+                      {act.actionLabel} <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
+                </Card>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-primary flex items-center gap-2">
+                <FolderGit2 className="h-4 w-4 text-[#39B8A5]" /> Portfolio Project Tracker
+              </h2>
+              <Link to="/projects">
+                <Button variant="outline" size="sm">
+                  Manage Projects <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+            <div className="grid gap-6 md:grid-cols-3">
+              {data.projectTracker.map((p) => (
+                <Card key={p.id} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Badge variant="neutral">{p.difficulty}</Badge>
+                    <Badge
+                      variant={
+                        p.status === 'Completed' ? 'emerald' : p.status === 'In Progress' ? 'yellow' : 'neutral'
+                      }
+                    >
+                      {p.status}
+                    </Badge>
+                  </div>
+                  <h3 className="text-base font-bold text-primary pt-1">{p.title}</h3>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2 & Tab 3 Checklists */}
+      {(tab === 'portfolio' || tab === 'interview') && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {(tab === 'portfolio' ? portfolioSections : interviewSections).map((sec) => (
+            <Card key={sec.id} className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-primary flex items-center gap-2">
-                    <Briefcase className="h-4 w-4 text-violet-400" /> {sec.title}
+                    <Briefcase className="h-4 w-4 text-[#7766D8]" /> {sec.title}
                   </h3>
                   <p className="text-xs text-secondary mt-0.5">{sec.description}</p>
                 </div>
-                <Badge variant={sec.progressPercent === 100 ? 'emerald' : 'cyan'}>
+                <Badge variant={sec.progressPercent === 100 ? 'emerald' : 'yellow'}>
                   {sec.completedCount}/{sec.totalCount}
                 </Badge>
               </div>
 
-              <div className="h-1.5 rounded-full bg-elevated overflow-hidden mb-4">
+              <div className="h-2 rounded-full bg-canvas border border-borderc overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400 transition-all duration-300"
+                  className="h-full rounded-full bg-[#F9D83D] transition-all duration-300"
                   style={{ width: `${sec.progressPercent}%` }}
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {sec.items.map((item) => (
                   <label
                     key={item.key}
-                    className={`flex items-start gap-3 rounded-xl border px-3 py-2.5 text-xs sm:text-sm cursor-pointer transition ${
+                    className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm cursor-pointer transition ${
                       item.completed
-                        ? 'border-emerald-500/35 bg-emerald-500/10 text-primary'
-                        : 'border-borderc bg-elevated/45 text-secondary hover:border-violet-500/40'
+                        ? 'border-[#16A34A]/35 bg-[#16A34A]/10 text-secondary'
+                        : 'border-borderc bg-canvas/50 text-primary hover:border-[#F9D83D]'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={item.completed}
                       onChange={() => handleToggle(sec.id, item.key, !item.completed)}
-                      className="mt-0.5 h-4 w-4 rounded accent-violet-500 shrink-0"
+                      className="mt-0.5 h-4 w-4 rounded accent-[#171717] shrink-0"
                     />
-                    <span className={item.completed ? 'line-through opacity-80' : ''}>{item.label}</span>
-                    {item.completed && <CheckCircle2 className="h-4 w-4 text-emerald-400 ml-auto shrink-0" />}
+                    <span className={item.completed ? 'line-through' : ''}>{item.label}</span>
+                    {item.completed && <CheckCircle2 className="h-4 w-4 text-[#16A34A] ml-auto shrink-0" />}
                   </label>
                 ))}
               </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

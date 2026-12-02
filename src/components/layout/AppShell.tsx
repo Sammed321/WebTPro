@@ -3,12 +3,10 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Award,
-  BookOpen,
   Briefcase,
   CalendarDays,
   ChevronRight,
   Compass,
-  FileText,
   FolderGit2,
   GraduationCap,
   HelpCircle,
@@ -20,7 +18,6 @@ import {
   MessageSquareCode,
   Moon,
   Route,
-  Search,
   Settings,
   Sliders,
   Sparkles,
@@ -35,7 +32,7 @@ import { Badge, Button, Modal } from '../ui/Primitives';
 
 const NAV_GROUPS = [
   {
-    group: 'HOME',
+    group: 'MAIN',
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/journey', label: 'My Career Journey', icon: Route },
@@ -44,25 +41,24 @@ const NAV_GROUPS = [
   {
     group: 'EXPLORE',
     items: [
-      { to: '/roles', label: 'Career Explorer', icon: Compass },
-      { to: '/skills', label: 'Skill Library', icon: Library },
-      { to: '/resources', label: 'Learning Resources', icon: BookOpen },
+      { to: '/roles', label: 'Explore Careers', icon: Compass },
+      { to: '/assessment', label: 'Skill Assessment', icon: Sparkles },
     ],
   },
   {
-    group: 'MY LEARNING',
+    group: 'LEARN',
     items: [
+      { to: '/skills', label: 'Learning Hub', icon: Library },
       { to: '/roadmap', label: 'My Roadmap', icon: Map },
-      { to: '/planner', label: 'Weekly Planner', icon: CalendarDays },
-      { to: '/projects', label: 'My Projects', icon: FolderGit2 },
+      { to: '/weekly-planner', label: 'Weekly Planner', icon: CalendarDays },
     ],
   },
   {
-    group: 'CAREER PREPARATION',
+    group: 'PREPARE',
     items: [
+      { to: '/projects', label: 'Projects', icon: FolderGit2 },
       { to: '/internship', label: 'Internship Readiness', icon: Briefcase },
       { to: '/interview-prep', label: 'Interview Preparation', icon: MessageSquareCode },
-      { to: '/resume-portfolio', label: 'Resume & Portfolio', icon: FileText },
     ],
   },
   {
@@ -70,21 +66,29 @@ const NAV_GROUPS = [
     items: [
       { to: '/profile', label: 'Profile', icon: UserCircle },
       { to: '/settings', label: 'Settings', icon: Settings },
-      { to: '/help', label: 'Help Center', icon: HelpCircle },
     ],
   },
+];
+
+const MOBILE_BOTTOM_NAV = [
+  { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
+  { to: '/roles', label: 'Careers', icon: Compass },
+  { to: '/assessment', label: 'Assess', icon: Sparkles },
+  { to: '/roadmap', label: 'Roadmap', icon: Map },
+  { to: '/internship', label: 'Prepare', icon: Briefcase },
 ];
 
 const ROUTE_TITLES: Record<string, string> = {
   dashboard: 'Dashboard',
   journey: 'My Career Journey',
-  roles: 'Career Explorer',
-  skills: 'Skill Library',
+  roles: 'Explore Careers',
+  skills: 'Learning Hub',
   assessment: 'Skill Assessment',
   resources: 'Learning Resources',
   roadmap: 'My Roadmap',
   planner: 'Weekly Planner',
-  projects: 'My Projects',
+  'weekly-planner': 'Weekly Planner',
+  projects: 'Projects',
   internship: 'Internship Readiness',
   'interview-prep': 'Interview Preparation',
   'resume-portfolio': 'Resume & Portfolio',
@@ -97,12 +101,12 @@ const ROUTE_TITLES: Record<string, string> = {
 export function BrandMark() {
   return (
     <Link to="/" className="flex items-center gap-2.5 group">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-indigo-600 to-cyan-500 text-white shadow-glow">
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F9D83D] text-[#171717] shadow-sm">
         <Sparkles className="h-4.5 w-4.5" />
       </div>
-      <div className="leading-tight">
-        <span className="text-base font-bold tracking-tight text-primary">CareerPath</span>
-        <span className="ml-1 text-xs font-semibold text-cyan-400">AI</span>
+      <div className="leading-tight font-display font-extrabold">
+        <span className="text-base tracking-tight text-primary">CareerPath</span>
+        <span className="ml-1 text-xs font-bold text-[#7766D8]">AI</span>
       </div>
     </Link>
   );
@@ -112,37 +116,30 @@ const WALKTHROUGH_STEPS = [
   {
     step: 1,
     title: 'Select or Confirm Your Target Career',
-    desc: 'Visit Career Explorer to read plain-English guides for 12 tech roles, compare two roles side-by-side, and set your goal.',
+    desc: 'Open Explore Careers to read plain-English career guides, compare paths, and choose your focus role.',
     path: '/roles',
-    cta: 'Open Career Explorer',
+    cta: 'Explore Careers',
   },
   {
     step: 2,
     title: 'Assess Your Current Skills',
-    desc: 'Mark skills you already know and take quick Knowledge Checks in Skill Library so your readiness score reflects real ability.',
+    desc: 'Rate what you already know in Skill Assessment so your readiness score and roadmap adapt accurately.',
     path: '/assessment',
-    cta: 'Open Skill Assessment',
+    cta: 'Skill Assessment',
   },
   {
     step: 3,
-    title: 'Understand Your Readiness & Gaps',
-    desc: 'Your Dashboard highlights the single best Next Action based on prerequisites—never pushing React before JavaScript.',
-    path: '/dashboard',
-    cta: 'View Dashboard',
+    title: 'Learn & Follow Your Weekly Plan',
+    desc: 'Open Learning Hub for lesson modules and My Roadmap for your 5-phase sequence.',
+    path: '/roadmap',
+    cta: 'My Roadmap',
   },
   {
     step: 4,
-    title: 'Follow Your Educational Roadmap & Weekly Planner',
-    desc: 'Open each Milestone’s "Start Learning" drawer for explanations, exercises, and schedule tasks across Monday–Sunday.',
-    path: '/roadmap',
-    cta: 'Open My Roadmap',
-  },
-  {
-    step: 5,
-    title: 'Ship Projects & Prepare for Internships',
-    desc: 'Build skill-matched projects in My Projects, then complete Resume, GitHub, and Interview checklists.',
+    title: 'Build Projects & Prepare for Internships',
+    desc: 'Ship skill-matched projects and complete Resume, GitHub, and Interview checklists.',
     path: '/internship',
-    cta: 'Open Internship Center',
+    cta: 'Internship Readiness',
   },
 ];
 
@@ -153,7 +150,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [quickSearch, setQuickSearch] = useState('');
 
   const breadcrumbs = useMemo(() => {
     const parts = location.pathname.split('/').filter(Boolean);
@@ -184,34 +180,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       await setLearningMode(next);
       toast.success(
         next === 'guided'
-          ? 'Switched to Guided Mode (step-by-step beginner explanations)'
-          : 'Switched to Advanced Mode (full technical breakdowns & metrics)'
+          ? 'Guided Mode active: focused beginner-friendly steps'
+          : 'Advanced Mode active: detailed analytics & validation metrics'
       );
     } catch {
       toast.error('Could not update learning mode');
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = quickSearch.trim();
-    if (!q) return;
-    navigate(`/skills?q=${encodeURIComponent(q)}`);
-    setQuickSearch('');
-  };
-
   const SidebarContent = () => (
-    <div className="flex h-full flex-col justify-between p-4 overflow-y-auto">
+    <div className="flex h-full flex-col justify-between p-5 overflow-y-auto">
       <div>
-        <div className="px-2 py-2 mb-4">
+        <div className="px-2 pb-6">
           <BrandMark />
         </div>
 
-        <nav className="space-y-4">
+        <nav className="space-y-6">
           {NAV_GROUPS.map((grp) => (
             <div key={grp.group}>
-              <p className="px-3 mb-1.5 text-[10px] font-bold tracking-wider uppercase text-muted">{grp.group}</p>
-              <div className="space-y-0.5">
+              <p className="px-3 mb-2 text-[11px] font-bold tracking-wider uppercase text-muted">{grp.group}</p>
+              <div className="space-y-1">
                 {grp.items.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -221,14 +209,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       onClick={() => setMobileOpen(false)}
                       className={({ isActive }) =>
                         cn(
-                          'flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium transition-all',
+                          'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
                           isActive
-                            ? 'bg-gradient-to-r from-violet-600/20 to-indigo-600/15 text-primary border border-violet-500/35 shadow-sm'
-                            : 'text-secondary hover:bg-elevated hover:text-primary border border-transparent'
+                            ? 'bg-[#F9D83D] text-[#171717] font-semibold shadow-sm'
+                            : 'text-secondary hover:bg-elevated hover:text-primary'
                         )
                       }
                     >
-                      <Icon className="h-4 w-4 shrink-0 text-violet-400" />
+                      <Icon className="h-4 w-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
                     </NavLink>
                   );
@@ -239,29 +227,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <div className="space-y-3 border-t border-borderc pt-4 mt-4">
-        <button
-          type="button"
-          onClick={() => setHelpOpen(true)}
-          className="w-full flex items-center justify-center gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 transition"
+      <div className="space-y-3 border-t border-borderc pt-5 mt-6">
+        <Link
+          to="/help"
+          onClick={() => setMobileOpen(false)}
+          className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-secondary hover:bg-elevated hover:text-primary transition"
         >
-          <HelpCircle className="h-3.5 w-3.5" /> How do I get started?
-        </button>
+          <HelpCircle className="h-4 w-4 text-[#7766D8]" /> Help & Getting Started
+        </Link>
 
         {user ? (
-          <div className="rounded-xl bg-elevated/80 p-3 border border-borderc">
+          <div className="rounded-2xl bg-canvas p-3.5 border border-borderc">
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-sm font-semibold text-primary">{user.name}</p>
-              {user.isDemo && <Badge variant="amber">Sample</Badge>}
+              <p className="truncate text-sm font-bold text-primary">{user.name}</p>
+              {user.isDemo && <Badge variant="amber">Demo</Badge>}
             </div>
-            <p className="truncate text-xs text-secondary mt-0.5">
-              {user.academicYear} · {user.department || 'Student'}
-            </p>
-            <div className="mt-2.5 flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={handleLogout} className="w-full justify-start text-rose-400">
-                <LogOut className="h-3.5 w-3.5" /> Sign Out
-              </Button>
-            </div>
+            <p className="truncate text-xs text-secondary mt-0.5">{user.academicYear}</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLogout}
+              className="mt-2 w-full justify-start text-rose-500 px-2"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Sign Out
+            </Button>
           </div>
         ) : (
           <div className="space-y-2">
@@ -269,7 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Sign In / Sign Up
             </Button>
             <Button variant="outline" size="sm" className="w-full" onClick={handleDemoSwitch}>
-              <Award className="h-3.5 w-3.5" /> Sample Student Journey
+              <Award className="h-3.5 w-3.5" /> Sample Demo
             </Button>
           </div>
         )}
@@ -280,19 +269,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-canvas text-primary flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-borderc bg-surface/65 backdrop-blur-xl sticky top-0 h-screen">
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-borderc bg-surface sticky top-0 h-screen">
         <SidebarContent />
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
           <aside className="relative z-10 w-72 bg-surface border-r border-borderc h-full">
             <button
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation"
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-secondary hover:bg-elevated"
+              className="absolute right-4 top-5 rounded-xl p-1.5 text-secondary hover:bg-elevated"
             >
               <X className="h-5 w-5" />
             </button>
@@ -301,29 +290,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 border-b border-borderc bg-canvas/85 backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 h-14">
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+        <header className="sticky top-0 z-30 border-b border-borderc bg-surface/90 backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-4 px-4 sm:px-8 h-16">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation menu"
-                className="lg:hidden rounded-lg p-2 text-secondary hover:bg-elevated hover:text-primary"
+                className="lg:hidden rounded-xl border border-borderc p-2 text-secondary hover:text-primary"
               >
                 <Menu className="h-5 w-5" />
               </button>
 
-              {/* Breadcrumbs */}
-              <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-xs text-secondary truncate">
-                <Link to="/dashboard" className="hover:text-primary font-medium">
-                  Home
+              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs sm:text-sm text-secondary truncate">
+                <Link to="/dashboard" className="hover:text-primary font-medium hidden sm:inline">
+                  CareerPath AI
                 </Link>
                 {breadcrumbs.map((bc) => (
                   <React.Fragment key={bc.path}>
-                    <ChevronRight className="h-3.5 w-3.5 text-muted shrink-0" />
+                    <ChevronRight className="h-3.5 w-3.5 text-muted shrink-0 hidden sm:inline" />
                     {bc.isLast ? (
-                      <span className="font-semibold text-primary capitalize truncate">{bc.label}</span>
+                      <span className="font-bold text-primary capitalize truncate">{bc.label}</span>
                     ) : (
                       <Link to={bc.path} className="hover:text-primary capitalize truncate">
                         {bc.label}
@@ -334,33 +322,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </nav>
             </div>
 
-            <div className="flex items-center gap-2">
-              {/* Global Skill Search */}
-              <form onSubmit={handleSearchSubmit} className="hidden md:block relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
-                <input
-                  value={quickSearch}
-                  onChange={(e) => setQuickSearch(e.target.value)}
-                  placeholder="Search any skill..."
-                  className="w-44 lg:w-56 rounded-xl border border-borderc bg-surface pl-8 pr-3 py-1.5 text-xs text-primary placeholder:text-muted focus:border-violet-500 focus:outline-none"
-                />
-              </form>
-
-              {/* Guided / Advanced Mode Toggle */}
+            <div className="flex items-center gap-3 shrink-0">
               {user && (
                 <button
                   type="button"
                   onClick={handleToggleMode}
-                  title={
-                    user.learningMode === 'guided'
-                      ? 'Guided Mode: Beginner-friendly explanations and focused next steps. Click to switch to Advanced Mode.'
-                      : 'Advanced Mode: Full charts, detailed breakdowns, and interview prep. Click to switch to Guided Mode.'
-                  }
+                  title="Switch between Guided Mode and Advanced Mode"
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition',
+                    'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition',
                     user.learningMode === 'guided'
-                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : 'border-violet-500/35 bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                      ? 'border-[#16A34A]/35 bg-[#16A34A]/10 text-[#15803D] dark:text-[#4ADE80]'
+                      : 'border-[#7766D8]/35 bg-[#7766D8]/10 text-[#5B48C8] dark:text-[#A598F5]'
                   )}
                 >
                   {user.learningMode === 'guided' ? (
@@ -380,15 +352,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => setHelpOpen(true)}
                 aria-label="How do I get started"
-                className="rounded-xl border border-borderc bg-surface p-2 text-secondary hover:text-primary hover:border-cyan-500/40 transition"
+                className="rounded-xl border border-borderc bg-canvas p-2 text-secondary hover:text-primary transition"
               >
-                <HelpCircle className="h-4 w-4 text-cyan-400" />
+                <HelpCircle className="h-4 w-4" />
               </button>
 
               <button
                 onClick={toggleTheme}
                 aria-label="Toggle color theme"
-                className="rounded-xl border border-borderc bg-surface p-2 text-secondary hover:text-primary hover:border-violet-500/40 transition"
+                className="rounded-xl border border-borderc bg-canvas p-2 text-secondary hover:text-primary transition"
               >
                 {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
@@ -396,36 +368,63 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {user?.isDemo && (
-            <div className="border-t border-amber-500/25 bg-amber-500/10 px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-amber-700 dark:text-amber-300 font-medium">
-                Sample Student Journey: Exploring illustrative demo data. Create a personal account to save your own progress.
+            <div className="border-t border-[#F9D83D]/50 bg-[#FFF3A6]/50 px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#171717]">
+              <span className="font-medium">
+                Sample Student Journey: Exploring demo data. Create a personal account to save your own progress.
               </span>
-              <Link to="/auth?mode=signup" className="font-semibold text-amber-700 dark:text-amber-200 underline">
+              <Link to="/auth?mode=signup" className="font-bold underline">
                 Create Personal Account
               </Link>
             </div>
           )}
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8 pb-24 lg:pb-10 max-w-6xl w-full mx-auto">
+          {children}
+        </main>
       </div>
 
-      {/* Persistent Interactive "How Do I Get Started?" Walkthrough Modal */}
+      {/* Compact Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-borderc bg-surface/95 backdrop-blur-xl px-2 py-1.5 grid grid-cols-5 gap-1"
+      >
+        {MOBILE_BOTTOM_NAV.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                cn(
+                  'flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-semibold transition',
+                  isActive ? 'bg-[#F9D83D] text-[#171717]' : 'text-secondary'
+                )
+              }
+            >
+              <Icon className="h-4 w-4 mb-0.5" />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Help Walkthrough Modal */}
       <Modal
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        title="How Do I Get Started with CareerPath AI?"
-        subtitle="A simple 5-step mentor guide whenever you feel unsure what to do next"
+        title="How Do I Get Started?"
+        subtitle="Follow these 4 clear steps to build your career roadmap"
       >
         <div className="space-y-3">
           {WALKTHROUGH_STEPS.map((st) => (
             <div
               key={st.step}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-borderc bg-elevated/60 p-4"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-borderc bg-canvas p-4"
             >
               <div className="space-y-1">
-                <span className="text-xs font-bold text-cyan-400">STEP {st.step}</span>
-                <h4 className="text-sm font-semibold text-primary">{st.title}</h4>
+                <span className="text-xs font-bold text-[#7766D8]">STEP {st.step}</span>
+                <h4 className="text-sm font-bold text-primary">{st.title}</h4>
                 <p className="text-xs text-secondary">{st.desc}</p>
               </div>
               <Button
@@ -458,39 +457,36 @@ export function PublicNavbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-borderc/70 bg-canvas/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-borderc bg-surface/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <BrandMark />
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-secondary">
           <Link to="/roles" className="hover:text-primary transition">
-            Career Explorer
+            Explore Careers
           </Link>
           <Link to="/skills" className="hover:text-primary transition">
-            Skill Library
+            Learning Hub
           </Link>
           <Link to="/resources" className="hover:text-primary transition">
             Resources
           </Link>
-          <a href="#how-it-works" className="hover:text-primary transition">
-            How It Works
-          </a>
         </nav>
         <div className="flex items-center gap-2.5">
           <button
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="rounded-xl border border-borderc bg-surface p-2 text-secondary hover:text-primary transition"
+            className="rounded-xl border border-borderc bg-canvas p-2 text-secondary hover:text-primary transition"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
           {user ? (
             <Button size="sm" onClick={() => navigate('/dashboard')}>
-              Open Dashboard
+              Dashboard
             </Button>
           ) : (
             <>
               <Button variant="ghost" size="sm" onClick={handleDemo} className="hidden sm:inline-flex">
-                Sample Journey
+                Sample Demo
               </Button>
               <Button size="sm" onClick={() => navigate('/auth')}>
                 Sign In
@@ -505,68 +501,27 @@ export function PublicNavbar() {
 
 export function Footer() {
   return (
-    <footer className="border-t border-borderc bg-surface/50 mt-20">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
-        <div className="grid gap-8 md:grid-cols-4">
-          <div className="md:col-span-2 space-y-3">
-            <BrandMark />
-            <p className="max-w-md text-sm text-secondary">
-              Your personal technology career mentor—guiding college students from curiosity to clear roadmaps,
-              verified skills, and internship readiness.
-            </p>
-            <p className="text-xs text-muted">
-              Note: Readiness scores are indicative learning-progress metrics, not guarantees of internship placement.
-            </p>
-          </div>
-          <div>
-            <h4 className="text-sm font-semibold text-primary mb-3">Guided Platform</h4>
-            <ul className="space-y-2 text-sm text-secondary">
-              <li>
-                <Link to="/roles" className="hover:text-primary">
-                  Career Explorer (12 Guides)
-                </Link>
-              </li>
-              <li>
-                <Link to="/skills" className="hover:text-primary">
-                  Skill Library
-                </Link>
-              </li>
-              <li>
-                <Link to="/roadmap" className="hover:text-primary">
-                  Educational Roadmap
-                </Link>
-              </li>
-              <li>
-                <Link to="/internship" className="hover:text-primary">
-                  Internship Readiness Center
-                </Link>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <h4 className="text-sm font-semibold text-primary mb-3">Student Tools</h4>
-            <ul className="space-y-2 text-sm text-secondary">
-              <li>
-                <Link to="/resources" className="hover:text-primary">
-                  Resource Library
-                </Link>
-              </li>
-              <li>
-                <Link to="/projects" className="hover:text-primary">
-                  Project Recommender
-                </Link>
-              </li>
-              <li>
-                <Link to="/help" className="hover:text-primary">
-                  Help & Getting Started
-                </Link>
-              </li>
-            </ul>
-          </div>
+    <footer className="border-t border-borderc bg-surface mt-16">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-secondary">
+        <div>
+          <BrandMark />
+          <p className="mt-2 text-muted">
+            Readiness scores are indicative learning-progress metrics, not guarantees of placement.
+          </p>
         </div>
-        <div className="mt-10 border-t border-borderc pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
-          <span>CareerPath AI — Built for PROMPT2WEB (Avalanche 2026)</span>
-          <span>Prerequisite-Aware Rule Engine · React + TypeScript + Express + SQLite</span>
+        <div className="flex flex-wrap gap-5 font-medium">
+          <Link to="/roles" className="hover:text-primary">
+            Explore Careers
+          </Link>
+          <Link to="/skills" className="hover:text-primary">
+            Learning Hub
+          </Link>
+          <Link to="/resources" className="hover:text-primary">
+            Resources
+          </Link>
+          <Link to="/help" className="hover:text-primary">
+            Help Center
+          </Link>
         </div>
       </div>
     </footer>

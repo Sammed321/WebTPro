@@ -5,6 +5,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        display: ['"Plus Jakarta Sans"', 'Manrope', 'Inter', 'sans-serif'],
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
         mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
@@ -16,16 +17,25 @@ export default {
         primary: 'rgb(var(--text-primary) / <alpha-value>)',
         secondary: 'rgb(var(--text-secondary) / <alpha-value>)',
         muted: 'rgb(var(--text-muted) / <alpha-value>)',
+        brand: {
+          yellow: '#F9D83D',
+          bright: '#FFD928',
+          soft: '#FFF3A6',
+          cream: '#FFFBEA',
+        },
         accent: {
-          violet: '#8B5CF6',
-          indigo: '#6366F1',
-          cyan: '#06B6D4',
+          purple: '#7766D8',
+          teal: '#39B8A5',
+          violet: '#7766D8',
+          indigo: '#7766D8',
+          cyan: '#39B8A5',
         },
       },
       boxShadow: {
-        glow: '0 0 32px -8px rgba(139, 92, 246, 0.35)',
-        'glow-cyan': '0 0 28px -8px rgba(6, 182, 212, 0.3)',
-        card: '0 8px 30px rgba(0, 0, 0, 0.25)',
+        glow: '0 10px 28px -8px rgba(249, 216, 61, 0.55)',
+        'glow-cyan': '0 10px 25px -8px rgba(57, 184, 165, 0.3)',
+        card: '0 8px 30px rgba(23, 23, 23, 0.06)',
+        panel: '0 24px 64px -18px rgba(23, 23, 23, 0.12)',
       },
     },
   },
