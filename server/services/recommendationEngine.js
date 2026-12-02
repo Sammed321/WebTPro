@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db, safeJsonParse } from '../db/sqlite.js';
+import { db, safeJsonParse } from '../db/adapter.js';
 import { PROFICIENCY_WEIGHTS, computeReadiness } from './readinessEngine.js';
 
 function formatDurationWeeks(hours, weeklyHours) {
@@ -8,9 +8,11 @@ function formatDurationWeeks(hours, weeklyHours) {
   return weeks === 1 ? '1 week' : `${weeks} weeks`;
 }
 
-// Explicit prerequisite skill graph so advanced frameworks are never recommended before fundamentals
+// Explicit prerequisite DAG covering all 12 roles so advanced frameworks never precede foundations
 const SKILL_PREREQUISITES = {
+  // Full Stack Web Developer
   'fs-css': ['fs-html'],
+  'fs-rwd': ['fs-css'],
   'fs-js': ['fs-html', 'fs-css'],
   'fs-ts': ['fs-js'],
   'fs-react': ['fs-js'],
@@ -20,9 +22,11 @@ const SKILL_PREREQUISITES = {
   'fs-auth': ['fs-express'],
   'fs-dbint': ['fs-sql', 'fs-express'],
   'fs-pg': ['fs-sql'],
+  'fs-mongo': ['fs-node'],
   'fs-github': ['fs-git'],
   'fs-deploy': ['fs-react', 'fs-git'],
 
+  // Frontend Developer
   'fe-css': ['fe-html'],
   'fe-tw': ['fe-css'],
   'fe-js': ['fe-html', 'fe-css'],
@@ -30,12 +34,20 @@ const SKILL_PREREQUISITES = {
   'fe-react': ['fe-js'],
   'fe-router': ['fe-react'],
   'fe-api': ['fe-react'],
+  'fe-a11y': ['fe-html', 'fe-css'],
+  'fe-perf': ['fe-react'],
+  'fe-test': ['fe-react'],
 
+  // Backend Developer
   'be-exp': ['be-lang'],
   'be-val': ['be-exp'],
   'be-pg': ['be-sql'],
   'be-auth': ['be-exp'],
+  'be-test': ['be-exp'],
+  'be-redis': ['be-pg'],
+  'be-docker': ['be-exp', 'be-git'],
 
+  // AI/ML Engineer
   'ml-np': ['ml-py'],
   'ml-sk': ['ml-py', 'ml-np'],
   'ml-eval': ['ml-sk'],
@@ -44,130 +56,153 @@ const SKILL_PREREQUISITES = {
   'ml-rag': ['ml-nlp'],
   'ml-api': ['ml-sk'],
 
+  // Data Analyst
   'da-win': ['da-sql'],
   'da-pd': ['da-py'],
   'da-bi': ['da-viz'],
+  'da-story': ['da-viz', 'da-stat'],
 
+  // Data Scientist
   'ds-pd': ['ds-py'],
   'ds-ab': ['ds-stats'],
   'ds-ml': ['ds-pd', 'ds-stats'],
   'ds-ts': ['ds-ml'],
 
+  // Cybersecurity Analyst
   'sec-owasp': ['sec-net'],
   'sec-burp': ['sec-owasp'],
+  'sec-pcap': ['sec-net'],
   'sec-siem': ['sec-linux', 'sec-net'],
+  'sec-ir': ['sec-siem'],
 
+  // UI/UX Designer
   'ux-ia': ['ux-res'],
   'ux-wire': ['ux-ia'],
   'ux-figma': ['ux-wire'],
+  'ux-vis': ['ux-wire'],
   'ux-ds': ['ux-figma'],
+  'ux-test': ['ux-figma'],
+  'ux-port': ['ux-test'],
 
+  // Cloud Engineer
   'cl-net': ['cl-linux'],
   'cl-comp': ['cl-iam', 'cl-net'],
+  'cl-stor': ['cl-iam'],
   'cl-iac': ['cl-comp'],
+  'cl-mon': ['cl-comp'],
 
+  // DevOps Engineer
   'do-net': ['do-linux'],
   'do-cicd': ['do-git'],
   'do-doc': ['do-linux'],
   'do-k8s': ['do-doc', 'do-net'],
   'do-iac': ['do-cloud'],
+  'do-obs': ['do-doc'],
 
+  // Android Developer
+  'an-oop': ['an-kt'],
   'an-comp': ['an-kt', 'an-studio'],
   'an-nav': ['an-comp'],
   'an-coro': ['an-kt'],
   'an-net': ['an-coro'],
   'an-room': ['an-coro'],
+  'an-test': ['an-comp'],
 
+  // SDE
   'sde-oop': ['sde-lang'],
   'sde-dsa1': ['sde-lang'],
   'sde-dsa2': ['sde-dsa1'],
+  'sde-test': ['sde-oop'],
   'sde-sys': ['sde-dbms', 'sde-cn'],
 };
+
+const LEVEL_RANK = { Beginner: 1, Intermediate: 2, Advanced: 3 };
 
 function isSkillMasteredOrFamiliar(status) {
   return status === 'Familiar' || status === 'Proficient';
 }
 
-function getUnmetPrerequisites(skill, skillById) {
-  const explicit = SKILL_PREREQUISITES[skill.id] || [];
+export function getUnmetPrerequisites(skill, skillById, allSkills = []) {
   const unmet = [];
+  const seen = new Set();
+
+  const explicit = SKILL_PREREQUISITES[skill.id] || [];
   for (const preId of explicit) {
     const preSkill = skillById.get(preId);
-    if (preSkill && !isSkillMasteredOrFamiliar(preSkill.status)) {
+    if (preSkill && !isSkillMasteredOrFamiliar(preSkill.status) && !seen.has(preSkill.id)) {
+      seen.add(preSkill.id);
       unmet.push(preSkill);
     }
   }
+
+  // Implicit category-level gating: Intermediate/Advanced skills require Beginner skills in same category
+  const targetRank = LEVEL_RANK[skill.proficiencyLevel] || 1;
+  if (targetRank > 1 && allSkills.length > 0) {
+    for (const candidate of allSkills) {
+      if (candidate.id === skill.id || candidate.category !== skill.category) continue;
+      const candRank = LEVEL_RANK[candidate.proficiencyLevel] || 1;
+      if (candRank < targetRank && candidate.sequenceOrder < skill.sequenceOrder) {
+        if (!isSkillMasteredOrFamiliar(candidate.status) && !seen.has(candidate.id)) {
+          seen.add(candidate.id);
+          unmet.push(candidate);
+        }
+      }
+    }
+  }
+
   return unmet;
 }
 
-export function computeNextBestAction({ user, role, readiness, roadmap, completedProjectsCount = 0, prepPercent = 0 }) {
+export function computeNextBestAction({
+  user,
+  role,
+  readiness,
+  roadmap,
+  completedProjectsCount = 0,
+  prepPercent = 0,
+  recentFeedback = [],
+  projects = [],
+}) {
   const skillById = new Map(readiness.skills.map((s) => [s.id, s]));
-  const roleName = role.role_name || role.roleName || 'your target role';
-  const weeklyHours = Number(user.weekly_hours ?? user.weeklyHours) || 10;
+  const roleName = role?.role_name || role?.roleName || 'your target role';
+  const weeklyHours = Number(user?.weekly_hours ?? user?.weeklyHours) || 10;
 
-  // 1. Check if student is completely unassessed yet
-  const touchedSkills =
-    readiness.counts.proficient + readiness.counts.familiar + readiness.counts.learning;
+  const recentDismissedKeys = new Set(
+    (recentFeedback || [])
+      .filter((f) => f.outcome === 'dismissed' || f.outcome === 'completed')
+      .map((f) => f.action_key)
+  );
 
-  if (!user.onboarding_completed && !user.onboardingCompleted) {
+  // Step 1: Guided onboarding check
+  if (!user?.onboarding_completed && !user?.onboardingCompleted) {
     return {
+      actionKey: 'onboarding:start',
       actionType: 'onboarding',
+      decisionStep: 1,
       title: 'Complete your 2-minute guided onboarding',
       whyItMatters:
         'Sharing your academic year, interests, and weekly hours lets CareerPath AI pick the right starting track and pace.',
       estimatedTime: '2 minutes',
       expectedOutcome: 'Receive a tailored target role and step-by-step beginner roadmap.',
-      whereYouAre: 'Step 1 of 10 · Getting Started',
+      whereYouAre: 'Step 1 of 8 · Getting Started',
       whatHappensAfter: 'You will enter your personalized Career Discovery & Skill Assessment workflow.',
+      reasoningFactors: ['Onboarding status is incomplete'],
       targetPath: '/onboarding',
       ctaLabel: 'Start Guided Onboarding',
       skillId: null,
     };
   }
 
-  // 2. If technical readiness is strong (>= 60%) and no completed practical project yet -> recommend building a project
-  if (readiness.overallScore >= 60 && completedProjectsCount < 1) {
-    return {
-      actionType: 'project',
-      title: `Build your first practical ${roleName} project`,
-      whyItMatters:
-        `Your skill readiness is already ${readiness.overallScore}% (${readiness.readinessLevel}), so applying those skills in a real project is now more valuable than passive tutorials.`,
-      estimatedTime: '1–2 weeks',
-      expectedOutcome: 'Demonstrate your skills with working code, GitHub README, and project-verified proficiency.',
-      whereYouAre: `Readiness ${readiness.overallScore}% · 0 completed portfolio projects`,
-      whatHappensAfter: 'Completed projects unlock Internship Readiness preparation and interview stories.',
-      targetPath: '/projects',
-      ctaLabel: 'Explore Recommended Projects',
-      skillId: null,
-    };
-  }
-
-  // 3. If skills & projects are strong -> recommend Internship Preparation
-  if (readiness.overallScore >= 75 && completedProjectsCount >= 1 && prepPercent < 80) {
-    return {
-      actionType: 'internship',
-      title: 'Prepare your Resume, GitHub & DSA for internships',
-      whyItMatters:
-        `With ${readiness.overallScore}% technical readiness and ${completedProjectsCount} completed project(s), polishing your resume, GitHub portfolio, and DSA patterns turns skill into interview calls.`,
-      estimatedTime: '1–2 weeks',
-      expectedOutcome: 'Complete ATS resume, pinned repositories, and core interview prep checklists.',
-      whereYouAre: `Internship Prep Checklist at ${prepPercent}%`,
-      whatHappensAfter: 'You will be ready to start structured internship applications and mock interviews.',
-      targetPath: '/internship',
-      ctaLabel: 'Open Internship Center',
-      skillId: null,
-    };
-  }
-
-  // 4. Pick the highest-priority prerequisite-unlocked skill not yet Proficient
-  const candidates = readiness.skills
+  // Gather prerequisite-unlocked skills not yet Proficient
+  const unlockedCandidates = readiness.skills
     .filter((s) => s.status !== 'Proficient')
     .map((s) => {
-      const unmet = getUnmetPrerequisites(s, skillById);
+      const unmet = getUnmetPrerequisites(s, skillById, readiness.skills);
       const currentFactor = PROFICIENCY_WEIGHTS[s.status] ?? 0;
-      const levelScore = s.proficiencyLevel === 'Beginner' ? 1.4 : s.proficiencyLevel === 'Intermediate' ? 1.0 : 0.75;
+      const levelScore = s.proficiencyLevel === 'Beginner' ? 1.45 : s.proficiencyLevel === 'Intermediate' ? 1.0 : 0.75;
       const momentum = s.status === 'Currently Learning' ? 1.25 : 1.0;
-      const score = s.importanceWeight * (1 - currentFactor) * levelScore * momentum;
+      const dismissedPenalty = recentDismissedKeys.has(`skill:${s.id}`) ? 0.45 : 1.0;
+      const score = s.importanceWeight * (1 - currentFactor) * levelScore * momentum * dismissedPenalty;
       return { skill: s, unmet, score };
     })
     .sort((a, b) => {
@@ -176,58 +211,156 @@ export function computeNextBestAction({ user, role, readiness, roadmap, complete
       return bUnlocked - aUnlocked || b.score - a.score || a.skill.sequenceOrder - b.skill.sequenceOrder;
     });
 
-  const best = candidates[0];
+  const bestSkill = unlockedCandidates[0]?.skill || null;
 
-  // If zero skills assessed at all, prompt either assessment OR first Beginner Essential skill cleanly
-  if (touchedSkills === 0 && best) {
+  // Step 2: Zero skills touched yet -> start #1 Beginner foundation skill + quick assessment CTA
+  const touchedSkills =
+    readiness.counts.proficient + readiness.counts.familiar + readiness.counts.learning;
+  if (touchedSkills === 0 && bestSkill) {
     return {
+      actionKey: `skill:${bestSkill.id}`,
       actionType: 'skill_learn',
-      title: `Start learning ${best.skill.skillName} (or rate skills you already know)`,
-      whyItMatters: `${best.skill.skillName} is the #1 prerequisite foundation for ${roleName}. If you already know some basics, update your Skill Assessment first.`,
-      estimatedTime: `${best.skill.estimatedHours} hrs (~${formatDurationWeeks(best.skill.estimatedHours, weeklyHours)})`,
-      expectedOutcome: `Understand core ${best.skill.skillName} concepts, try hands-on exercises, and unlock downstream skills.`,
+      decisionStep: 2,
+      title: `Start learning ${bestSkill.skillName} (or rate skills you already know)`,
+      whyItMatters: `${bestSkill.skillName} is the #1 prerequisite foundation for ${roleName}. If you already know some basics, update your Skill Assessment first.`,
+      estimatedTime: `${bestSkill.estimatedHours} hrs (~${formatDurationWeeks(bestSkill.estimatedHours, weeklyHours)})`,
+      expectedOutcome: `Understand core ${bestSkill.skillName} concepts, complete hands-on exercises, and unlock downstream skills.`,
       whereYouAre: `Just starting ${roleName} (0% assessed)`,
-      whatHappensAfter: `Mastering ${best.skill.skillName} unlocks the next ${roleName} milestone and updates your roadmap automatically.`,
-      targetPath: `/skills/${best.skill.id}`,
+      whatHappensAfter: `Mastering ${bestSkill.skillName} unlocks the next ${roleName} milestone automatically.`,
+      reasoningFactors: ['0 skills assessed so far', `${bestSkill.skillName} has zero unmet prerequisites`],
+      targetPath: `/skills/${bestSkill.id}`,
       secondaryPath: '/assessment',
       secondaryLabel: 'Update Skill Assessment',
-      ctaLabel: `Start Learning ${best.skill.skillName}`,
-      skillId: best.skill.id,
+      ctaLabel: `Start Learning ${bestSkill.skillName}`,
+      skillId: bestSkill.id,
     };
   }
 
-  if (best) {
-    const sk = best.skill;
-    const actionVerb = sk.status === 'Currently Learning' ? 'Continue mastering' : sk.status === 'Familiar' ? 'Verify & complete' : 'Start learning';
+  // Step 4: Verify unverified high-value Proficient claims if readiness is artificially capped
+  const unverifiedEssential = readiness.skills.find(
+    (s) =>
+      (s.status === 'Proficient' || s.status === 'Familiar') &&
+      s.validationTier === 'self_reported' &&
+      s.importanceLevel === 'Essential' &&
+      !recentDismissedKeys.has(`verify:${s.id}`)
+  );
+
+  // Step 5: Practical Project milestone when technical foundation is strong (>=50% evidence-adjusted or >=60% self-assessed) and 0 projects built
+  const hasProjectFoundation = readiness.overallScore >= 45 || readiness.selfAssessedScore >= 60;
+  if (hasProjectFoundation && completedProjectsCount < 1 && !recentDismissedKeys.has('project:first')) {
+    const starterProj = (projects || []).find((p) => p.difficulty === 'Beginner') || projects?.[0];
     return {
+      actionKey: 'project:first',
+      actionType: 'project',
+      decisionStep: 5,
+      title: `Build your first practical ${roleName} project`,
+      whyItMatters: `With ${readiness.overallScore}% evidence-adjusted readiness (${readiness.selfAssessedScore}% self-assessed) and 0 completed projects, shipping real code proves your skills faster than passive study.`,
+      estimatedTime: starterProj?.estimated_time || starterProj?.estimatedTime || '1–2 weeks',
+      expectedOutcome: 'Demonstrate core skills with working code, GitHub README, and project-verified proficiency.',
+      whereYouAre: `Readiness ${readiness.overallScore}% · 0 completed portfolio projects`,
+      whatHappensAfter: 'Completed projects raise your evidence score and unlock Internship Readiness preparation.',
+      reasoningFactors: [
+        `Readiness reached project threshold (${readiness.overallScore}% adjusted / ${readiness.selfAssessedScore}% raw)`,
+        'Completed projects count is 0',
+      ],
+      targetPath: '/projects',
+      ctaLabel: 'Explore Recommended Projects',
+      skillId: null,
+    };
+  }
+
+  // Step 7: Internship Readiness once verified readiness >= 70% and >= 1 project completed
+  if (readiness.overallScore >= 70 && completedProjectsCount >= 1 && prepPercent < 80) {
+    return {
+      actionKey: 'internship:prep',
+      actionType: 'internship',
+      decisionStep: 7,
+      title: 'Prepare your Resume, GitHub & DSA for internships',
+      whyItMatters: `With ${readiness.overallScore}% verified readiness and ${completedProjectsCount} completed project(s), turning your work into an ATS resume and DSA readiness directly drives interview shortlists.`,
+      estimatedTime: '1–2 weeks',
+      expectedOutcome: 'Complete ATS resume, pinned repositories, and core interview prep checklists.',
+      whereYouAre: `Internship Prep Checklist at ${prepPercent}%`,
+      whatHappensAfter: 'You will be ready for structured internship applications and mock interviews.',
+      reasoningFactors: [
+        `Verified readiness ${readiness.overallScore}% >= 70%`,
+        `${completedProjectsCount} completed project(s) recorded`,
+        `Internship prep at ${prepPercent}%`,
+      ],
+      targetPath: '/internship',
+      ctaLabel: 'Open Internship Center',
+      skillId: null,
+    };
+  }
+
+  // Step 3: Next prerequisite-unlocked essential/important skill
+  if (bestSkill) {
+    const actionVerb =
+      bestSkill.status === 'Currently Learning'
+        ? 'Continue mastering'
+        : bestSkill.status === 'Familiar'
+          ? 'Verify & complete'
+          : 'Start learning';
+    return {
+      actionKey: `skill:${bestSkill.id}`,
       actionType: 'skill_learn',
-      title: `${actionVerb} ${sk.skillName}`,
+      decisionStep: 3,
+      title: `${actionVerb} ${bestSkill.skillName}`,
       whyItMatters:
-        sk.importanceLevel === 'Essential'
-          ? `${sk.skillName} is an Essential foundation for ${roleName}, and all of its prerequisites are already met.`
-          : `${sk.skillName} strengthens your ${sk.category} skill pillar and directly raises your readiness score.`,
-      estimatedTime: `${sk.estimatedHours} hrs (~${formatDurationWeeks(sk.estimatedHours, weeklyHours)})`,
-      expectedOutcome: `Complete topics, pass the ${sk.skillName} knowledge check, and finish a practical mini-exercise.`,
+        bestSkill.importanceLevel === 'Essential'
+          ? `${bestSkill.skillName} is an Essential foundation for ${roleName} with all prerequisites already met.`
+          : `${bestSkill.skillName} strengthens your ${bestSkill.category} pillar and directly raises your readiness score.`,
+      estimatedTime: `${bestSkill.estimatedHours} hrs (~${formatDurationWeeks(bestSkill.estimatedHours, weeklyHours)})`,
+      expectedOutcome: `Complete lessons, pass the ${bestSkill.skillName} knowledge check, and finish a practical mini-exercise.`,
       whereYouAre: `${roleName} Readiness: ${readiness.overallScore}% (${readiness.readinessLevel})`,
-      whatHappensAfter: `Advances your ${sk.category} mastery and moves you closer to practical projects.`,
-      targetPath: `/skills/${sk.id}`,
+      whatHappensAfter: `Advances your ${bestSkill.category} mastery and unlocks subsequent roadmap items.`,
+      reasoningFactors: [
+        `${bestSkill.importanceLevel} (${bestSkill.importanceWeight}x weight)`,
+        'All prerequisites satisfied',
+        `Current status: ${bestSkill.status}`,
+      ],
+      targetPath: `/skills/${bestSkill.id}`,
       secondaryPath: '/assessment',
       secondaryLabel: 'Rate Skill Status',
-      ctaLabel: `Open ${sk.skillName} Lesson`,
-      skillId: sk.id,
+      ctaLabel: `Open ${bestSkill.skillName} Lesson`,
+      skillId: bestSkill.id,
     };
   }
 
-  // Fallback if all skills are Proficient
+  // Step 4 fallback: Prompt quiz verification when all skills marked proficient/familiar
+  if (unverifiedEssential) {
+    return {
+      actionKey: `verify:${unverifiedEssential.id}`,
+      actionType: 'skill_verify',
+      decisionStep: 4,
+      title: `Verify ${unverifiedEssential.skillName} via knowledge check`,
+      whyItMatters: `${unverifiedEssential.skillName} is currently self-reported (65% credit). Passing its verification quiz raises your score to 85% confidence.`,
+      estimatedTime: '15 minutes',
+      expectedOutcome: `Upgrade ${unverifiedEssential.skillName} from self-reported to assessment-verified.`,
+      whereYouAre: `Evidence coverage at ${readiness.evidenceCoveragePercent}%`,
+      whatHappensAfter: 'Increases verified readiness confidence without re-studying basics.',
+      reasoningFactors: ['Essential skill has self_reported tier only', 'Verification raises credit from 65% to 85%'],
+      targetPath: `/skills/${unverifiedEssential.id}`,
+      ctaLabel: `Verify ${unverifiedEssential.skillName}`,
+      skillId: unverifiedEssential.id,
+    };
+  }
+
+  // Step 6 & 8: Next milestone or continuous interview refinement
   const nextMilestone = roadmap?.milestones?.find((m) => m.status !== 'completed');
   return {
+    actionKey: nextMilestone ? `milestone:${nextMilestone.milestoneKey}` : 'internship:polish',
     actionType: 'milestone',
-    title: nextMilestone ? `Complete ${nextMilestone.phase}: ${nextMilestone.title}` : 'Continue Internship Applications & Mock Interviews',
-    whyItMatters: 'All mapped role skills are Proficient—now convert knowledge into verified projects and interview readiness.',
+    decisionStep: 8,
+    title: nextMilestone
+      ? `Complete ${nextMilestone.phase}: ${nextMilestone.title}`
+      : 'Run Mock Interviews & Target Job Description Checks',
+    whyItMatters:
+      'Your core technical skills are strong—focus now on deployed portfolio proof, mock interviews, and matching real internship descriptions.',
     estimatedTime: nextMilestone ? nextMilestone.duration : '1 week',
-    expectedOutcome: 'Finish remaining roadmap tasks and validate readiness.',
+    expectedOutcome: 'Finish remaining roadmap milestones and validate internship readiness.',
     whereYouAre: `${roleName} Readiness: ${readiness.overallScore}%`,
-    whatHappensAfter: 'You will complete your CareerPath AI roadmap.',
+    whatHappensAfter: 'You stay interview-ready with verified portfolio proof.',
+    reasoningFactors: ['All role skills reached Proficient'],
     targetPath: nextMilestone ? '/roadmap' : '/internship',
     ctaLabel: nextMilestone ? 'Continue Roadmap' : 'Go to Internship Center',
     skillId: null,
@@ -238,13 +371,13 @@ export function buildNextSkillRecommendations(readiness, user = {}) {
   const skillById = new Map(readiness.skills.map((s) => [s.id, s]));
 
   const missingOrIncomplete = readiness.skills
-    .filter((s) => s.status !== 'Proficient')
+    .filter((s) => s.status !== 'Proficient' || s.validationTier === 'self_reported')
     .map((s) => {
-      const unmet = getUnmetPrerequisites(s, skillById);
-      const currentFactor = PROFICIENCY_WEIGHTS[s.status] ?? 0;
-      const levelBonus = s.proficiencyLevel === 'Beginner' ? 1.3 : s.proficiencyLevel === 'Intermediate' ? 1.0 : 0.85;
+      const unmet = getUnmetPrerequisites(s, skillById, readiness.skills);
+      const currentFactor = (PROFICIENCY_WEIGHTS[s.status] ?? 0) * (s.validationTier === 'self_reported' ? 0.65 : 1);
+      const levelBonus = s.proficiencyLevel === 'Beginner' ? 1.35 : s.proficiencyLevel === 'Intermediate' ? 1.0 : 0.85;
       const momentumBonus = s.status === 'Currently Learning' ? 1.15 : 1.0;
-      const prereqPenalty = unmet.length === 0 ? 1.0 : 0.35;
+      const prereqPenalty = unmet.length === 0 ? 1.0 : 0.3;
       const priorityScore = s.importanceWeight * (1 - currentFactor) * levelBonus * momentumBonus * prereqPenalty;
 
       return {
@@ -258,17 +391,19 @@ export function buildNextSkillRecommendations(readiness, user = {}) {
   const topThree = missingOrIncomplete.slice(0, 3).map((sk) => {
     const whyImportant =
       sk.importanceLevel === 'Essential'
-        ? `${sk.skillName} carries the highest core weight (3x) for this role and is expected in most internship evaluations.`
+        ? `${sk.skillName} carries the highest core weight (3x) for this role and is expected in internship evaluations.`
         : sk.importanceLevel === 'Important'
           ? `${sk.skillName} (2x weight) strengthens your ${sk.category} foundation and unlocks intermediate projects.`
-          : `${sk.skillName} adds valuable versatility to your ${sk.category} toolkit.`;
+          : `${sk.skillName} adds versatility to your ${sk.category} toolkit.`;
 
     const whyNow =
       sk.unmetPrerequisites.length > 0
         ? `Recommended after completing prerequisite(s): ${sk.unmetPrerequisites.join(', ')}.`
-        : sk.status === 'Currently Learning'
-          ? `You are already learning ${sk.skillName} (35% credit) — pushing to Familiar/Proficient yields fast readiness gains.`
-          : `Prerequisites met! Closing this ${sk.category} gap directly lifts your core foundation (~${sk.estimatedHours} hrs estimated).`;
+        : sk.status === 'Proficient' && sk.validationTier === 'self_reported'
+          ? `Already marked Proficient — passing the quiz verification lifts its readiness credit from 65% to 85%.`
+          : sk.status === 'Currently Learning'
+            ? `You are already learning ${sk.skillName} — pushing to Familiar/Proficient yields fast readiness gains.`
+            : `Prerequisites met! Closing this ${sk.category} gap directly lifts your foundation (~${sk.estimatedHours} hrs).`;
 
     return {
       id: sk.id,
@@ -277,6 +412,7 @@ export function buildNextSkillRecommendations(readiness, user = {}) {
       importanceLevel: sk.importanceLevel,
       proficiencyLevel: sk.proficiencyLevel,
       currentStatus: sk.status,
+      validationTier: sk.validationTier,
       estimatedHours: sk.estimatedHours,
       estimatedDuration: formatDurationWeeks(sk.estimatedHours, user.weeklyHours || 10),
       resourceUrl: sk.resourceUrl,
@@ -291,7 +427,7 @@ export function buildNextSkillRecommendations(readiness, user = {}) {
   const weeksToTarget = Math.max(1, Math.ceil(readiness.remainingHours / Math.max(3, weeklyHours)));
 
   return {
-    engineLabel: 'CareerPath Prerequisite-Aware Rule Engine (Deterministic Analysis)',
+    engineLabel: 'CareerPath Prerequisite & Evidence-Aware Rule Engine (Deterministic Analysis)',
     nextSkills: topThree,
     studyPlanSummary: {
       weeklyHours,
@@ -301,13 +437,13 @@ export function buildNextSkillRecommendations(readiness, user = {}) {
         user.academicYear === '1st Year'
           ? 'As a 1st-year student, focus first on Beginner Essential skills and build 1–2 small projects before heavy interview prep.'
           : user.academicYear === '2nd Year'
-            ? 'As a 2nd-year student, pair core technical skills with 2 deployed portfolio projects and steady DSA practice for summer internships.'
-            : 'Prioritize closing remaining Essential gaps, shipping deployed projects, and running timed mock interviews.',
+            ? 'As a 2nd-year student, pair verified core skills with 2 deployed portfolio projects and steady DSA practice.'
+            : 'Prioritize verifying remaining Essential gaps, shipping deployed projects, and running timed mock interviews.',
     },
   };
 }
 
-export function buildAndSyncRoadmap(user, role, skills, userSkillMap, projects) {
+export async function buildAndSyncRoadmap(user, role, skills, userSkillMap, projects) {
   const weeklyHours = Math.max(3, Number(user.weekly_hours ?? user.weeklyHours) || 10);
   const readiness = computeReadiness(skills, userSkillMap);
   const roleName = role.role_name || role.roleName;
@@ -504,7 +640,7 @@ export function buildAndSyncRoadmap(user, role, skills, userSkillMap, projects) 
       whatYouWillLearn: 'End-to-end scoping, architecture decisions, testing, deployment, and project storytelling.',
       whyYouNeedToLearnIt:
         'Real working projects are the strongest evidence for first- and second-year students without prior job experience.',
-      prerequisites: ['Solid Phase 1–2 fluency and readiness score around 60%+.'],
+      prerequisites: ['Solid Phase 1–2 fluency and readiness score around 50%+.'],
       topicsCovered: (projects || []).slice(0, 3).map((p) => `${p.title} (${p.difficulty}): ${p.description}`),
       recommendedStudySequence: [
         'Step 1: Choose an Intermediate project matched to your skills in Project Engine',
@@ -558,7 +694,7 @@ export function buildAndSyncRoadmap(user, role, skills, userSkillMap, projects) 
       whatYouWillLearn: 'ATS resume clarity, GitHub portfolio presentation, DSA patterns, Core CS revision, and behavioral storytelling.',
       whyYouNeedToLearnIt:
         'Even capable builders miss interviews when their resume hides their impact or they freeze during technical walkthroughs.',
-      prerequisites: ['At least 1–2 completed projects and strong foundational skills.'],
+      prerequisites: ['At least 1–2 completed projects and verified foundational skills.'],
       topicsCovered: [
         'Single-page ATS resume formatting & quantified project bullets',
         'GitHub profile README & pinned repository hygiene',
@@ -609,175 +745,268 @@ export function buildAndSyncRoadmap(user, role, skills, userSkillMap, projects) 
     },
   ];
 
-  let roadmapRow = db
-    .prepare('SELECT * FROM roadmaps WHERE user_id = ? AND role_id = ?')
-    .get(user.id, role.id);
-
-  if (!roadmapRow) {
-    const roadmapId = crypto.randomUUID();
-    db.prepare(
-      'INSERT INTO roadmaps (id, user_id, role_id, completion_percentage, weekly_hours) VALUES (?, ?, ?, 0, ?)'
-    ).run(roadmapId, user.id, role.id, weeklyHours);
-    roadmapRow = db.prepare('SELECT * FROM roadmaps WHERE id = ?').get(roadmapId);
-  } else if (roadmapRow.weekly_hours !== weeklyHours) {
-    db.prepare("UPDATE roadmaps SET weekly_hours = ?, updated_at = datetime('now') WHERE id = ?").run(
-      weeklyHours,
-      roadmapRow.id
+  const finalResult = await db.transaction(async (tx) => {
+    let roadmapRow = await tx.get(
+      'SELECT * FROM roadmaps WHERE user_id = ? AND role_id = ?',
+      user.id,
+      role.id
     );
-  }
 
-  const existingMilestones = db
-    .prepare('SELECT * FROM milestones WHERE roadmap_id = ? ORDER BY sequence ASC')
-    .all(roadmapRow.id);
-  const existingMap = new Map(existingMilestones.map((m) => [m.milestone_key, m]));
-
-  const upsertMilestone = db.prepare(`
-    INSERT INTO milestones (
-      id, roadmap_id, milestone_key, phase, title, description, duration, status, checklist_state, sequence
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(roadmap_id, milestone_key) DO UPDATE SET
-      phase = excluded.phase,
-      title = excluded.title,
-      description = excluded.description,
-      duration = excluded.duration,
-      sequence = excluded.sequence
-  `);
-
-  const mergedMilestones = [];
-  for (const item of blueprint) {
-    const saved = existingMap.get(item.milestoneKey);
-    const initialChecklist = item.defaultChecklist.map((text, idx) => ({
-      id: `${item.milestoneKey}-chk-${idx}`,
-      label: text,
-      done: false,
-    }));
-
-    const checklistState = saved ? safeJsonParse(saved.checklist_state, initialChecklist) : initialChecklist;
-
-    let status = saved ? saved.status : 'pending';
-    const allSkillsProficient =
-      item.sequence <= 3 &&
-      item.skillsCovered.length > 0 &&
-      item.skillsCovered.every((sk) => sk.status === 'Proficient');
-
-    if (!saved && allSkillsProficient) {
-      status = 'completed';
+    if (!roadmapRow) {
+      const roadmapId = crypto.randomUUID();
+      await tx.run(
+        'INSERT INTO roadmaps (id, user_id, role_id, completion_percentage, weekly_hours) VALUES (?, ?, ?, 0, ?)',
+        roadmapId,
+        user.id,
+        role.id,
+        weeklyHours
+      );
+      roadmapRow = await tx.get('SELECT * FROM roadmaps WHERE id = ?', roadmapId);
+    } else if (roadmapRow.weekly_hours !== weeklyHours) {
+      await tx.run(
+        'UPDATE roadmaps SET weekly_hours = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        weeklyHours,
+        roadmapRow.id
+      );
     }
 
-    upsertMilestone.run(
-      saved ? saved.id : crypto.randomUUID(),
-      roadmapRow.id,
-      item.milestoneKey,
-      item.phase,
-      item.title,
-      item.description,
-      item.duration,
-      status,
-      JSON.stringify(checklistState),
-      item.sequence
+    const existingMilestones = await tx.all(
+      'SELECT * FROM milestones WHERE roadmap_id = ? ORDER BY sequence ASC',
+      roadmapRow.id
+    );
+    const existingMap = new Map(existingMilestones.map((m) => [m.milestone_key, m]));
+
+    const mergedMilestones = [];
+    for (const item of blueprint) {
+      const saved = existingMap.get(item.milestoneKey);
+      const initialChecklist = item.defaultChecklist.map((text, idx) => ({
+        id: `${item.milestoneKey}-chk-${idx}`,
+        label: text,
+        done: false,
+      }));
+
+      const checklistState = saved ? safeJsonParse(saved.checklist_state, initialChecklist) : initialChecklist;
+
+      let status = saved ? saved.status : 'pending';
+      const allSkillsProficient =
+        item.sequence <= 3 &&
+        item.skillsCovered.length > 0 &&
+        item.skillsCovered.every((sk) => sk.status === 'Proficient');
+
+      if (!saved && allSkillsProficient) {
+        status = 'completed';
+      }
+
+      const mId = saved ? saved.id : crypto.randomUUID();
+      await tx.run(
+        `INSERT INTO milestones (
+          id, roadmap_id, milestone_key, phase, title, description, duration, status, checklist_state, sequence
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(roadmap_id, milestone_key) DO UPDATE SET
+          phase = excluded.phase,
+          title = excluded.title,
+          description = excluded.description,
+          duration = excluded.duration,
+          sequence = excluded.sequence`,
+        mId,
+        roadmapRow.id,
+        item.milestoneKey,
+        item.phase,
+        item.title,
+        item.description,
+        item.duration,
+        status,
+        JSON.stringify(checklistState),
+        item.sequence
+      );
+
+      mergedMilestones.push({
+        id: mId,
+        ...item,
+        status,
+        checklist: checklistState,
+      });
+    }
+
+    let completedMilestones = 0;
+    let remainingTotalHours = 0;
+
+    const finalMilestones = mergedMilestones.map((m, idx) => {
+      const prev = idx > 0 ? mergedMilestones[idx - 1] : null;
+      const prevSkillMatch =
+        m.sequence <= 3 &&
+        m.skillsCovered.some(
+          (sk) => sk.status === 'Familiar' || sk.status === 'Proficient' || sk.status === 'Currently Learning'
+        );
+      const prevChecklistStarted = prev && prev.checklist.some((c) => c.done);
+      const unlocked =
+        idx === 0 ||
+        m.status !== 'pending' ||
+        (prev && (prev.status === 'completed' || prev.status === 'in_progress' || prevChecklistStarted)) ||
+        prevSkillMatch;
+
+      if (m.status === 'completed') completedMilestones += 1;
+      else remainingTotalHours += m.estimatedHours;
+
+      return {
+        ...m,
+        unlocked,
+        lockReason: unlocked
+          ? null
+          : `Complete or start "${prev?.phase}" (or advance a skill in this phase) to unlock.`,
+      };
+    });
+
+    const completionPercentage =
+      finalMilestones.length > 0 ? Math.round((completedMilestones / finalMilestones.length) * 100) : 0;
+
+    await tx.run(
+      'UPDATE roadmaps SET completion_percentage = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      completionPercentage,
+      roadmapRow.id
     );
 
-    mergedMilestones.push({
-      id: saved ? saved.id : undefined,
-      ...item,
-      status,
-      checklist: checklistState,
-    });
-  }
-
-  const persisted = db
-    .prepare('SELECT * FROM milestones WHERE roadmap_id = ? ORDER BY sequence ASC')
-    .all(roadmapRow.id);
-  const idByKey = new Map(persisted.map((p) => [p.milestone_key, p.id]));
-
-  let completedMilestones = 0;
-  let remainingTotalHours = 0;
-
-  const finalMilestones = mergedMilestones.map((m, idx) => {
-    const prev = idx > 0 ? mergedMilestones[idx - 1] : null;
-    const prevSkillMatch =
-      m.sequence <= 3 &&
-      m.skillsCovered.some(
-        (sk) => sk.status === 'Familiar' || sk.status === 'Proficient' || sk.status === 'Currently Learning'
-      );
-    const prevChecklistStarted = prev && prev.checklist.some((c) => c.done);
-    const unlocked =
-      idx === 0 ||
-      m.status !== 'pending' ||
-      (prev && (prev.status === 'completed' || prev.status === 'in_progress' || prevChecklistStarted)) ||
-      prevSkillMatch;
-
-    if (m.status === 'completed') completedMilestones += 1;
-    else remainingTotalHours += m.estimatedHours;
+    const estimatedCompletionDate = new Date();
+    const totalWeeksRemaining = Math.max(0, Math.ceil(remainingTotalHours / weeklyHours));
+    estimatedCompletionDate.setDate(estimatedCompletionDate.getDate() + totalWeeksRemaining * 7);
 
     return {
-      ...m,
-      id: idByKey.get(m.milestoneKey),
-      unlocked,
-      lockReason: unlocked
-        ? null
-        : `Complete or start "${prev?.phase}" (or advance a skill in this phase) to unlock.`,
+      roadmapId: roadmapRow.id,
+      roleId: role.id,
+      roleName,
+      weeklyHours,
+      completionPercentage,
+      completedMilestones,
+      totalMilestones: finalMilestones.length,
+      remainingHours: remainingTotalHours,
+      estimatedWeeksRemaining: totalWeeksRemaining,
+      estimatedCompletionDate: estimatedCompletionDate.toISOString().slice(0, 10),
+      milestones: finalMilestones,
     };
   });
 
-  const completionPercentage =
-    finalMilestones.length > 0 ? Math.round((completedMilestones / finalMilestones.length) * 100) : 0;
-
-  db.prepare("UPDATE roadmaps SET completion_percentage = ?, updated_at = datetime('now') WHERE id = ?").run(
-    completionPercentage,
-    roadmapRow.id
-  );
-
-  const estimatedCompletionDate = new Date();
-  const totalWeeksRemaining = Math.max(0, Math.ceil(remainingTotalHours / weeklyHours));
-  estimatedCompletionDate.setDate(estimatedCompletionDate.getDate() + totalWeeksRemaining * 7);
-
-  return {
-    roadmapId: roadmapRow.id,
-    roleId: role.id,
-    roleName,
-    weeklyHours,
-    completionPercentage,
-    completedMilestones,
-    totalMilestones: finalMilestones.length,
-    remainingHours: remainingTotalHours,
-    estimatedWeeksRemaining: totalWeeksRemaining,
-    estimatedCompletionDate: estimatedCompletionDate.toISOString().slice(0, 10),
-    milestones: finalMilestones,
-  };
+  return finalResult;
 }
 
-export function scoreProjectsForUser(projects, userSkillMap, skillsByRole, userProjectsMap) {
-  const skillStatusByName = new Map();
+export function scoreProjectsForUser(
+  projects,
+  userSkillMap,
+  skillsByRole,
+  userProjectsMap,
+  userEvidenceMap = {},
+  userExperienceLevel = 'Complete beginner'
+) {
+  const skillById = new Map();
+  const skillByName = new Map();
   for (const sk of skillsByRole) {
-    skillStatusByName.set((sk.skill_name || sk.skillName).toLowerCase(), userSkillMap[sk.id] || 'Not Started');
+    const normalized = {
+      id: sk.id,
+      roleId: sk.role_id ?? sk.roleId,
+      skillName: sk.skill_name ?? sk.skillName,
+      proficiencyLevel: sk.proficiency_level ?? sk.proficiencyLevel,
+      importanceLevel: sk.importance_level ?? sk.importanceLevel,
+    };
+    skillById.set(normalized.id, normalized);
+    skillByName.set(`${normalized.roleId}:${normalized.skillName.toLowerCase()}`, normalized);
   }
+
+  const expLower = String(userExperienceLevel || '').toLowerCase();
+  const isBeginnerUser = expLower.includes('beginner') || expLower.includes('basic');
+
+  const tierCredit = (skillId) => {
+    const status = userSkillMap[skillId] || 'Not Started';
+    if (status === 'Not Started') return 0;
+    const base = status === 'Proficient' ? 1.0 : status === 'Familiar' ? 0.75 : 0.35;
+    const ev = userEvidenceMap[skillId]?.validationTier || 'self_reported';
+    const mult = ev === 'project_demonstrated' ? 1.0 : ev === 'assessment_verified' ? 0.92 : 0.8;
+    return base * mult;
+  };
 
   const tierOrder = { Beginner: 1, Intermediate: 2, Advanced: 3 };
 
   return projects
     .map((proj) => {
       const technologies = safeJsonParse(proj.technologies, []);
-      const matchedSkills = [];
-      const missingSkills = [];
+      let requiredSkillIds = safeJsonParse(proj.required_skill_ids ?? proj.requiredSkillIds, []);
+      const optionalSkillIds = safeJsonParse(proj.optional_skill_ids ?? proj.optionalSkillIds, []);
 
-      for (const tech of technologies) {
-        const st = skillStatusByName.get(tech.toLowerCase()) || 'Not Started';
+      // Graceful fallback to role-scoped skill resolution if explicit IDs are absent
+      if (requiredSkillIds.length === 0) {
+        requiredSkillIds = technologies
+          .map((t) => skillByName.get(`${proj.role_id}:${String(t).toLowerCase()}`)?.id)
+          .filter(Boolean);
+      }
+
+      const requiredMatchedSkills = [];
+      const requiredMissingSkills = [];
+      const optionalMatchedSkills = [];
+      const unmetPrerequisites = [];
+
+      let reqScoreSum = 0;
+      for (const id of requiredSkillIds) {
+        const sk = skillById.get(id);
+        const name = sk?.skillName || id;
+        const st = userSkillMap[id] || 'Not Started';
+        const tier = userEvidenceMap[id]?.validationTier || 'self_reported';
+        const credit = tierCredit(id);
+        reqScoreSum += credit;
+
         if (st === 'Proficient' || st === 'Familiar') {
-          matchedSkills.push({ name: tech, status: st });
+          requiredMatchedSkills.push({ id, name, status: st, validationTier: tier });
         } else {
-          missingSkills.push({ name: tech, status: st });
+          requiredMissingSkills.push({ id, name, status: st, validationTier: tier });
+          unmetPrerequisites.push(name);
         }
       }
 
-      const overlapRatio = technologies.length > 0 ? matchedSkills.length / technologies.length : 0;
-      const tracking = userProjectsMap[proj.id] || { status: 'Not Started', repoUrl: '' };
+      let optScoreSum = 0;
+      for (const id of optionalSkillIds) {
+        const sk = skillById.get(id);
+        const name = sk?.skillName || id;
+        const st = userSkillMap[id] || 'Not Started';
+        const tier = userEvidenceMap[id]?.validationTier || 'self_reported';
+        const credit = tierCredit(id);
+        optScoreSum += credit;
+        if (st === 'Proficient' || st === 'Familiar') {
+          optionalMatchedSkills.push({ id, name, status: st, validationTier: tier });
+        }
+      }
 
-      let recommendationReason = 'Great stretch project to learn core role technologies hands-on.';
-      if (overlapRatio >= 0.65) {
-        recommendationReason = `Strong match: you already know ${matchedSkills.length} of ${technologies.length} core technologies.`;
-      } else if (overlapRatio >= 0.35) {
-        recommendationReason = `Balanced growth pick: builds directly on ${matchedSkills.map((m) => m.name).join(', ')} while closing ${missingSkills.length} gaps.`;
+      const reqRatio = requiredSkillIds.length > 0 ? reqScoreSum / requiredSkillIds.length : 0.5;
+      const optRatio = optionalSkillIds.length > 0 ? optScoreSum / optionalSkillIds.length : reqRatio;
+
+      let diffFit = 1.0;
+      if (isBeginnerUser) {
+        diffFit = proj.difficulty === 'Beginner' ? 1.0 : proj.difficulty === 'Intermediate' ? 0.65 : 0.25;
+      } else {
+        diffFit = proj.difficulty === 'Intermediate' ? 1.0 : proj.difficulty === 'Beginner' ? 0.85 : 0.75;
+      }
+
+      const weightedMatch = Math.round((reqRatio * 0.7 + optRatio * 0.15 + diffFit * 0.15) * 100);
+      const tracking = userProjectsMap[proj.id] || {
+        status: 'Not Started',
+        repoUrl: '',
+        liveUrl: '',
+        readmeVerified: false,
+      };
+
+      const matchedSkills = [...requiredMatchedSkills, ...optionalMatchedSkills];
+      const missingSkills = requiredMissingSkills;
+
+      let readinessFitLabel = 'Prerequisites Needed';
+      if (reqRatio >= 0.65 && (proj.difficulty !== 'Advanced' || !isBeginnerUser)) {
+        readinessFitLabel = 'Ideal Next Build';
+      } else if (reqRatio >= 0.35) {
+        readinessFitLabel = 'Stretch Build';
+      }
+
+      let recommendationReason = `Requires ${requiredSkillIds.length} core skill(s) before starting smoothly.`;
+      if (readinessFitLabel === 'Ideal Next Build') {
+        recommendationReason = `Strong verified match: you already cover ${requiredMatchedSkills.length}/${requiredSkillIds.length} required skills at ${proj.difficulty} level.`;
+      } else if (readinessFitLabel === 'Stretch Build') {
+        recommendationReason = `Balanced growth project: builds on ${requiredMatchedSkills.map((m) => m.name).join(', ') || 'your foundations'} while practicing ${requiredMissingSkills.length} missing required skill(s).`;
+      } else if (proj.difficulty === 'Advanced' && isBeginnerUser) {
+        recommendationReason = `Too advanced right now: build foundational ${unmetPrerequisites.slice(0, 2).join(' and ')} skills first.`;
       }
 
       return {
@@ -790,14 +1019,23 @@ export function scoreProjectsForUser(projects, userSkillMap, skillsByRole, userP
         difficulty: proj.difficulty,
         estimatedTime: proj.estimated_time,
         technologies,
+        requiredSkillIds,
+        optionalSkillIds,
+        requiredMatchedSkills,
+        requiredMissingSkills,
+        optionalMatchedSkills,
+        unmetPrerequisites,
+        readinessFitLabel,
         skillsDemonstrated: safeJsonParse(proj.skills_demonstrated, []),
         implementationSteps: safeJsonParse(proj.implementation_steps, []),
         matchedSkills,
         missingSkills,
-        matchPercentage: Math.round(overlapRatio * 100),
+        matchPercentage: Math.min(100, Math.max(0, weightedMatch)),
         recommendationReason,
         userStatus: tracking.status,
         repoUrl: tracking.repoUrl,
+        liveUrl: tracking.liveUrl || '',
+        readmeVerified: Boolean(tracking.readmeVerified),
       };
     })
     .sort((a, b) => b.matchPercentage - a.matchPercentage || tierOrder[a.difficulty] - tierOrder[b.difficulty]);

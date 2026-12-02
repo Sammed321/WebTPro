@@ -1,12 +1,36 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { db, hashPassword, verifyPassword, safeJsonParse } from '../db/sqlite.js';
+import { db, hashPassword, verifyPassword, safeJsonParse } from '../db/adapter.js';
+import { DEMO_PERSONAS, seedDemoPersona } from '../db/seed.js';
+import { asyncHandler } from '../middleware/asyncHandler.js';
 import { validateBody } from '../middleware/validate.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import { requireAuth, sanitizeUser, issueTokenForUser, logUserActivity } from '../middleware/auth.js';
 import { generateBalancedWeeklyTasks } from './planner.js';
 
 const router = express.Router();
+
+const loginLimiter = createRateLimiter({
+  keyPrefix: 'auth-login',
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many login attempts from this IP. Please try again in 15 minutes.',
+});
+
+const signupLimiter = createRateLimiter({
+  keyPrefix: 'auth-signup',
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: 'Too many signup requests from this IP. Please wait before creating more accounts.',
+});
+
+const resetLimiter = createRateLimiter({
+  keyPrefix: 'auth-reset',
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many password reset requests. Please try again later.',
+});
 
 const signupSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters'),
@@ -25,9 +49,17 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const demoSchema = z.object({
+  persona: z.enum(['beginner', 'intermediate', 'advanced']).optional().default('intermediate'),
+});
+
 const googleDemoSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
   name: z.string().trim().min(2),
+});
+
+const googleTokenSchema = z.object({
+  idToken: z.string().min(20),
 });
 
 const forgotSchema = z.object({
@@ -38,6 +70,10 @@ const resetSchema = z.object({
   email: z.string().trim().email().toLowerCase(),
   code: z.string().trim().min(4),
   newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+});
+
+const deleteAccountSchema = z.object({
+  confirmEmail: z.string().trim().email().toLowerCase(),
 });
 
 const profileUpdateSchema = z.object({
@@ -160,301 +196,537 @@ function inferDefaultRoleFromDomain(domain = '') {
   return 'fullstack-web-developer';
 }
 
-router.post('/signup', validateBody(signupSchema), (req, res) => {
-  const data = req.validatedBody;
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(data.email);
-  if (existing) {
-    return res.status(409).json({ error: 'An account with this email already exists.' });
-  }
+router.post(
+  '/signup',
+  signupLimiter,
+  validateBody(signupSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.validatedBody;
+    const existing = await db.get('SELECT id FROM users WHERE email = ?', data.email);
+    if (existing) {
+      return res.status(409).json({ error: 'An account with this email already exists.' });
+    }
 
-  const userId = crypto.randomUUID();
-  const today = new Date().toISOString().slice(0, 10);
-  const roleId = data.activeRoleId || inferDefaultRoleFromDomain(data.preferredDomain);
-  const roleExists = db.prepare('SELECT id FROM career_roles WHERE id = ?').get(roleId);
-  const validRoleId = roleExists ? roleId : 'fullstack-web-developer';
-
-  db.prepare(`
-    INSERT INTO users (
-      id, name, email, password_hash, auth_provider, is_demo,
-      college, academic_year, department, preferred_domain,
-      weekly_hours, active_role_id, streak_count, last_active_date
-    ) VALUES (?, ?, ?, ?, 'email', 0, ?, ?, ?, ?, ?, ?, 1, ?)
-  `).run(
-    userId,
-    data.name,
-    data.email,
-    hashPassword(data.password),
-    data.college,
-    data.academicYear,
-    data.department,
-    data.preferredDomain,
-    data.weeklyHours,
-    validRoleId,
-    today
-  );
-
-  logUserActivity(userId, 'account_created', 'Created CareerPath AI student profile', 15);
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-  const token = issueTokenForUser(user);
-
-  res.status(201).json({
-    token,
-    user: sanitizeUser(user),
-  });
-});
-
-router.post('/login', validateBody(loginSchema), (req, res) => {
-  const { email, password } = req.validatedBody;
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user || !verifyPassword(password, user.password_hash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
-  }
-
-  const token = issueTokenForUser(user);
-  res.json({
-    token,
-    user: sanitizeUser(user),
-  });
-});
-
-router.post('/demo', (_req, res) => {
-  const demoUser = db.prepare('SELECT * FROM users WHERE is_demo = 1 LIMIT 1').get();
-  if (!demoUser) {
-    return res.status(404).json({ error: 'Sample demo account is unavailable.' });
-  }
-  const token = issueTokenForUser(demoUser);
-  res.json({
-    token,
-    user: sanitizeUser(demoUser),
-  });
-});
-
-router.post('/google-demo', validateBody(googleDemoSchema), (req, res) => {
-  const { email, name } = req.validatedBody;
-  let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  const today = new Date().toISOString().slice(0, 10);
-
-  if (!user) {
     const userId = crypto.randomUUID();
-    db.prepare(`
-      INSERT INTO users (
-        id, name, email, password_hash, auth_provider, is_demo,
+    const today = new Date().toISOString().slice(0, 10);
+    const roleId = data.activeRoleId || inferDefaultRoleFromDomain(data.preferredDomain);
+    const roleExists = await db.get('SELECT id FROM career_roles WHERE id = ?', roleId);
+    const validRoleId = roleExists ? roleId : 'fullstack-web-developer';
+
+    await db.run(
+      `INSERT INTO users (
+        id, name, email, password_hash, auth_provider, is_demo, token_version,
         college, academic_year, department, preferred_domain,
-        weekly_hours, active_role_id, streak_count, last_active_date
-      ) VALUES (?, ?, ?, ?, 'google-local-demo', 0, ?, ?, ?, ?, 10, 'fullstack-web-developer', 1, ?)
-    `).run(
+        onboarding_completed, weekly_hours, active_role_id, streak_count, last_active_date
+      ) VALUES (?, ?, ?, ?, 'email', ?, 1, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       userId,
-      name,
-      email,
-      hashPassword(crypto.randomBytes(16).toString('hex')),
-      'Update your college name',
-      '1st Year',
-      'Computer Science',
-      'Full Stack Web Development',
+      data.name,
+      data.email,
+      hashPassword(data.password),
+      db.bool(false),
+      data.college,
+      data.academicYear,
+      data.department,
+      data.preferredDomain,
+      db.bool(false),
+      data.weeklyHours,
+      validRoleId,
       today
     );
-    logUserActivity(userId, 'account_created', 'Signed in via local Google OAuth preview', 10);
-    user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-  }
 
-  const token = issueTokenForUser(user);
-  res.json({
-    token,
-    user: sanitizeUser(user),
-    notice: 'Signed in via Local Google OAuth Preview (configure Supabase Google OAuth in production).',
-  });
-});
+    await logUserActivity(userId, 'account_created', 'Created CareerPath AI student profile', 15);
+    const user = await db.get('SELECT * FROM users WHERE id = ?', userId);
+    const token = issueTokenForUser(user);
 
-router.post('/forgot-password', validateBody(forgotSchema), (req, res) => {
-  const { email } = req.validatedBody;
-  const user = db.prepare('SELECT id, is_demo FROM users WHERE email = ?').get(email);
+    res.status(201).json({
+      token,
+      user: sanitizeUser(user),
+    });
+  })
+);
 
-  if (!user) {
-    return res.status(404).json({ error: 'No account found with that email address.' });
-  }
-  if (user.is_demo) {
-    return res.status(400).json({ error: 'The shared sample demo account password cannot be reset.' });
-  }
+router.post(
+  '/login',
+  loginLimiter,
+  validateBody(loginSchema),
+  asyncHandler(async (req, res) => {
+    const { email, password } = req.validatedBody;
+    const user = await db.get('SELECT * FROM users WHERE email = ?', email);
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
 
-  const resetCode = String(crypto.randomInt(100000, 999999));
-  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const token = issueTokenForUser(user);
+    res.json({
+      token,
+      user: sanitizeUser(user),
+    });
+  })
+);
 
-  db.prepare(
-    'INSERT INTO password_resets (id, user_id, reset_code, expires_at) VALUES (?, ?, ?, ?)'
-  ).run(crypto.randomUUID(), user.id, resetCode, expiresAt);
+router.post(
+  '/demo',
+  asyncHandler(async (req, res) => {
+    const parsed = demoSchema.safeParse(req.body || {});
+    const persona = parsed.success ? parsed.data.persona : 'intermediate';
+    const cfg = DEMO_PERSONAS[persona] || DEMO_PERSONAS.intermediate;
 
-  res.json({
-    message: 'Reset code generated in local sandbox mode (no external email provider configured).',
-    sandboxResetCode: resetCode,
-    expiresInMinutes: 15,
-  });
-});
+    let demoUser = await db.get('SELECT * FROM users WHERE id = ?', cfg.id);
+    if (!demoUser) {
+      demoUser = await seedDemoPersona(persona, { reset: false });
+    }
+    if (!demoUser) {
+      return res.status(404).json({ error: 'Sample demo account is unavailable.' });
+    }
 
-router.post('/reset-password', validateBody(resetSchema), (req, res) => {
-  const { email, code, newPassword } = req.validatedBody;
-  const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
-  if (!user) {
-    return res.status(404).json({ error: 'Account not found.' });
-  }
+    const token = issueTokenForUser(demoUser);
+    res.json({
+      persona,
+      token,
+      user: sanitizeUser(demoUser),
+      availablePersonas: Object.values(DEMO_PERSONAS).map((p) => ({
+        key: p.persona,
+        name: p.name,
+        roleId: p.activeRoleId,
+        academicYear: p.academicYear,
+        experienceLevel: p.experienceLevel,
+      })),
+    });
+  })
+);
 
-  const resetRow = db
-    .prepare(
-      'SELECT * FROM password_resets WHERE user_id = ? AND reset_code = ? AND used = 0 ORDER BY created_at DESC LIMIT 1'
-    )
-    .get(user.id, code);
+router.post(
+  '/demo/reset',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const parsed = demoSchema.safeParse(req.body || {});
+    const requestedPersona = parsed.success ? parsed.data.persona : req.user.demo_persona || 'intermediate';
+    if (!req.user.is_demo) {
+      return res.status(403).json({ error: 'Reset is restricted to sandbox demo personas; real accounts are never wiped.' });
+    }
 
-  if (!resetRow) {
-    return res.status(400).json({ error: 'Invalid or already used reset code.' });
-  }
-  if (new Date(resetRow.expires_at).getTime() < Date.now()) {
-    return res.status(400).json({ error: 'Reset code has expired. Request a new code.' });
-  }
+    const resetUser = await seedDemoPersona(requestedPersona, { reset: true });
+    const token = issueTokenForUser(resetUser);
+    res.json({
+      reset: true,
+      persona: requestedPersona,
+      token,
+      user: sanitizeUser(resetUser),
+    });
+  })
+);
 
-  db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(
-    hashPassword(newPassword),
-    user.id
-  );
-  db.prepare('UPDATE password_resets SET used = 1 WHERE id = ?').run(resetRow.id);
+router.post(
+  '/google',
+  loginLimiter,
+  validateBody(googleTokenSchema),
+  asyncHandler(async (req, res) => {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(501).json({
+        error: 'Google OAuth is not configured on this server (missing GOOGLE_CLIENT_ID).',
+      });
+    }
 
-  res.json({ message: 'Password updated successfully. You can now log in.' });
-});
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(req.validatedBody.idToken)}`
+    );
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Invalid or expired Google ID token.' });
+    }
+    const claims = await verifyRes.json();
+    if (claims.aud !== clientId || !claims.email || claims.email_verified !== 'true') {
+      return res.status(401).json({ error: 'Google token failed audience or email verification.' });
+    }
+
+    const email = String(claims.email).toLowerCase();
+    const name = String(claims.name || email.split('@')[0]);
+    const today = new Date().toISOString().slice(0, 10);
+    let user = await db.get('SELECT * FROM users WHERE email = ?', email);
+    if (!user) {
+      const userId = crypto.randomUUID();
+      await db.run(
+        `INSERT INTO users (
+          id, name, email, password_hash, auth_provider, is_demo, token_version,
+          college, academic_year, department, preferred_domain,
+          onboarding_completed, weekly_hours, active_role_id, streak_count, last_active_date
+        ) VALUES (?, ?, ?, ?, 'google', ?, 1, '', '1st Year', '', 'Full Stack Web Development', ?, 10, 'fullstack-web-developer', 1, ?)`,
+        userId,
+        name,
+        email,
+        hashPassword(crypto.randomBytes(32).toString('hex')),
+        db.bool(false),
+        db.bool(false),
+        today
+      );
+      await logUserActivity(userId, 'account_created', 'Signed in via Google OAuth', 10);
+      user = await db.get('SELECT * FROM users WHERE id = ?', userId);
+    }
+
+    const token = issueTokenForUser(user);
+    res.json({ token, user: sanitizeUser(user) });
+  })
+);
+
+router.post(
+  '/google-demo',
+  loginLimiter,
+  validateBody(googleDemoSchema),
+  asyncHandler(async (req, res) => {
+    const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+    if (isProd && process.env.ENABLE_DEMO_OAUTH_PREVIEW !== '1') {
+      return res.status(403).json({
+        error: 'Local Google OAuth preview is disabled in production. Configure GOOGLE_CLIENT_ID for real OAuth sign-in.',
+      });
+    }
+
+    const { email, name } = req.validatedBody;
+    let user = await db.get('SELECT * FROM users WHERE email = ?', email);
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (!user) {
+      const userId = crypto.randomUUID();
+      await db.run(
+        `INSERT INTO users (
+          id, name, email, password_hash, auth_provider, is_demo, token_version,
+          college, academic_year, department, preferred_domain,
+          onboarding_completed, weekly_hours, active_role_id, streak_count, last_active_date
+        ) VALUES (?, ?, ?, ?, 'google-local-demo', ?, 1, ?, '1st Year', 'Computer Science', 'Full Stack Web Development', ?, 10, 'fullstack-web-developer', 1, ?)`,
+        userId,
+        name,
+        email,
+        hashPassword(crypto.randomBytes(16).toString('hex')),
+        db.bool(false),
+        'Update your college name',
+        db.bool(false),
+        today
+      );
+      await logUserActivity(userId, 'account_created', 'Signed in via local Google OAuth preview', 10);
+      user = await db.get('SELECT * FROM users WHERE id = ?', userId);
+    }
+
+    const token = issueTokenForUser(user);
+    res.json({
+      token,
+      user: sanitizeUser(user),
+      notice: 'Signed in via Local Google OAuth Preview (configure GOOGLE_CLIENT_ID in production).',
+    });
+  })
+);
+
+router.post(
+  '/forgot-password',
+  resetLimiter,
+  validateBody(forgotSchema),
+  asyncHandler(async (req, res) => {
+    const { email } = req.validatedBody;
+    const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+    const user = await db.get('SELECT id, is_demo FROM users WHERE email = ?', email);
+
+    if (!user) {
+      if (isProd) {
+        return res.json({
+          message: 'If an account exists for that email, password reset handling was initiated.',
+          expiresInMinutes: 15,
+        });
+      }
+      return res.status(404).json({ error: 'No account found with that email address.' });
+    }
+    if (user.is_demo) {
+      return res.status(400).json({ error: 'The shared sample demo account password cannot be reset.' });
+    }
+
+    const resetCode = String(crypto.randomInt(100000, 999999));
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    await db.run(
+      'INSERT INTO password_resets (id, user_id, reset_code, expires_at, used) VALUES (?, ?, ?, ?, ?)',
+      crypto.randomUUID(),
+      user.id,
+      resetCode,
+      expiresAt,
+      db.bool(false)
+    );
+
+    if (isProd) {
+      // Never return reset secrets in production HTTP responses
+      return res.json({
+        message: 'If an account exists for that email, password reset handling was initiated. Configure an SMTP/email webhook to deliver codes.',
+        expiresInMinutes: 15,
+      });
+    }
+
+    return res.json({
+      message: 'Reset code generated in local sandbox mode (no external email provider configured).',
+      sandboxResetCode: resetCode,
+      expiresInMinutes: 15,
+    });
+  })
+);
+
+router.post(
+  '/reset-password',
+  resetLimiter,
+  validateBody(resetSchema),
+  asyncHandler(async (req, res) => {
+    const { email, code, newPassword } = req.validatedBody;
+    const user = await db.get('SELECT id, is_demo FROM users WHERE email = ?', email);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+    if (user.is_demo) {
+      return res.status(400).json({ error: 'Shared demo account credentials cannot be modified.' });
+    }
+
+    const resetRow = await db.get(
+      'SELECT * FROM password_resets WHERE user_id = ? AND reset_code = ? AND used = ? ORDER BY created_at DESC LIMIT 1',
+      user.id,
+      code,
+      db.bool(false)
+    );
+
+    if (!resetRow) {
+      return res.status(400).json({ error: 'Invalid or already used reset code.' });
+    }
+    if (new Date(resetRow.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Reset code has expired. Request a new code.' });
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.run(
+        'UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        hashPassword(newPassword),
+        user.id
+      );
+      await tx.run('UPDATE password_resets SET used = ? WHERE id = ?', tx.bool(true), resetRow.id);
+    });
+
+    res.json({ message: 'Password updated successfully and prior sessions revoked. You can now log in.' });
+  })
+);
+
+router.post(
+  '/logout-all',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    await db.run(
+      'UPDATE users SET token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      req.user.id
+    );
+    res.json({ ok: true, message: 'All active sessions have been revoked.' });
+  })
+);
+
+router.get(
+  '/export',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = req.user.id;
+    const [skills, quizAttempts, skillBookmarks, roadmaps, projects, resourceBookmarks, internshipPrep, plannerTasks, activity] =
+      await Promise.all([
+        db.all('SELECT * FROM user_skills WHERE user_id = ?', userId),
+        db.all('SELECT * FROM skill_quiz_attempts WHERE user_id = ?', userId),
+        db.all('SELECT * FROM user_skill_bookmarks WHERE user_id = ?', userId),
+        db.all('SELECT * FROM roadmaps WHERE user_id = ?', userId),
+        db.all('SELECT * FROM user_projects WHERE user_id = ?', userId),
+        db.all('SELECT * FROM user_resource_bookmarks WHERE user_id = ?', userId),
+        db.all('SELECT * FROM internship_prep_items WHERE user_id = ?', userId),
+        db.all('SELECT * FROM weekly_planner_tasks WHERE user_id = ?', userId),
+        db.all('SELECT * FROM user_activity WHERE user_id = ? ORDER BY created_at DESC LIMIT 200', userId),
+      ]);
+
+    res.json({
+      exportedAt: new Date().toISOString(),
+      profile: sanitizeUser(req.user),
+      skills,
+      quizAttempts,
+      skillBookmarks,
+      roadmaps,
+      projects,
+      resourceBookmarks,
+      internshipPrep,
+      plannerTasks,
+      activity,
+    });
+  })
+);
+
+router.delete(
+  '/account',
+  requireAuth,
+  validateBody(deleteAccountSchema),
+  asyncHandler(async (req, res) => {
+    if (req.user.is_demo) {
+      return res.status(400).json({ error: 'Shared demo personas cannot be deleted; use demo reset instead.' });
+    }
+    if (req.validatedBody.confirmEmail !== req.user.email.toLowerCase()) {
+      return res.status(400).json({ error: 'Confirmation email does not match your signed-in account.' });
+    }
+
+    await db.run('DELETE FROM users WHERE id = ?', req.user.id);
+    res.json({ deleted: true, message: 'Your account and all personal progress records have been permanently deleted.' });
+  })
+);
 
 router.get('/me', requireAuth, (req, res) => {
   res.json({ user: sanitizeUser(req.user) });
 });
 
-router.patch('/profile', requireAuth, validateBody(profileUpdateSchema), (req, res) => {
-  const data = req.validatedBody;
-  const current = req.user;
+router.patch(
+  '/profile',
+  requireAuth,
+  validateBody(profileUpdateSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.validatedBody;
+    const current = req.user;
 
-  if (data.activeRoleId) {
-    const exists = db.prepare('SELECT id FROM career_roles WHERE id = ?').get(data.activeRoleId);
-    if (!exists) {
-      return res.status(400).json({ error: 'Selected career role was not found.' });
+    if (data.activeRoleId) {
+      const exists = await db.get('SELECT id FROM career_roles WHERE id = ?', data.activeRoleId);
+      if (!exists) {
+        return res.status(400).json({ error: 'Selected career role was not found.' });
+      }
     }
-  }
 
-  db.prepare(`
-    UPDATE users SET
-      name = ?,
-      college = ?,
-      academic_year = ?,
-      graduation_year = ?,
-      department = ?,
-      preferred_domain = ?,
-      experience_level = ?,
-      interests = ?,
-      career_goal = ?,
-      learning_mode = ?,
-      onboarding_completed = ?,
-      weekly_hours = ?,
-      active_role_id = ?,
-      updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    data.name ?? current.name,
-    data.college ?? current.college,
-    data.academicYear ?? current.academic_year,
-    data.graduationYear ?? current.graduation_year ?? '2028',
-    data.department ?? current.department,
-    data.preferredDomain ?? current.preferred_domain,
-    data.experienceLevel ?? current.experience_level ?? 'Complete beginner',
-    data.interests ? JSON.stringify(data.interests) : current.interests ?? '[]',
-    data.careerGoal ?? current.career_goal ?? 'Get my first internship',
-    data.learningMode ?? current.learning_mode ?? 'guided',
-    data.onboardingCompleted !== undefined ? (data.onboardingCompleted ? 1 : 0) : current.onboarding_completed,
-    data.weeklyHours ?? current.weekly_hours,
-    data.activeRoleId ?? current.active_role_id,
-    current.id
-  );
+    const nextOnboarding =
+      data.onboardingCompleted !== undefined ? db.bool(data.onboardingCompleted) : db.bool(Boolean(current.onboarding_completed));
 
-  if (data.activeRoleId && data.activeRoleId !== current.active_role_id) {
-    const roleRow = db.prepare('SELECT role_name FROM career_roles WHERE id = ?').get(data.activeRoleId);
-    logUserActivity(current.id, 'role_change', `Selected target role: ${roleRow?.role_name || data.activeRoleId}`, 10);
-  }
+    await db.run(
+      `UPDATE users SET
+        name = ?,
+        college = ?,
+        academic_year = ?,
+        graduation_year = ?,
+        department = ?,
+        preferred_domain = ?,
+        experience_level = ?,
+        interests = ?,
+        career_goal = ?,
+        learning_mode = ?,
+        onboarding_completed = ?,
+        weekly_hours = ?,
+        active_role_id = ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?`,
+      data.name ?? current.name,
+      data.college ?? current.college,
+      data.academicYear ?? current.academic_year,
+      data.graduationYear ?? current.graduation_year ?? '2028',
+      data.department ?? current.department,
+      data.preferredDomain ?? current.preferred_domain,
+      data.experienceLevel ?? current.experience_level ?? 'Complete beginner',
+      data.interests ? JSON.stringify(data.interests) : current.interests ?? '[]',
+      data.careerGoal ?? current.career_goal ?? 'Get my first internship',
+      data.learningMode ?? current.learning_mode ?? 'guided',
+      nextOnboarding,
+      data.weeklyHours ?? current.weekly_hours,
+      data.activeRoleId ?? current.active_role_id,
+      current.id
+    );
 
-  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(current.id);
-  res.json({ user: sanitizeUser(updated) });
-});
+    if (data.activeRoleId && data.activeRoleId !== current.active_role_id) {
+      const roleRow = await db.get('SELECT role_name FROM career_roles WHERE id = ?', data.activeRoleId);
+      await logUserActivity(
+        current.id,
+        'role_change',
+        `Selected target role: ${roleRow?.role_name || data.activeRoleId}`,
+        10
+      );
+    }
 
-router.patch('/onboarding', requireAuth, validateBody(onboardingSchema), (req, res) => {
-  const data = req.validatedBody;
-  const current = req.user;
+    const updated = await db.get('SELECT * FROM users WHERE id = ?', current.id);
+    res.json({ user: sanitizeUser(updated) });
+  })
+);
 
-  const nextInterests = data.interests ?? safeJsonParse(current.interests, []);
-  const nextExp = data.experienceLevel ?? current.experience_level ?? 'Complete beginner';
-  const nextGoal = data.careerGoal ?? current.career_goal ?? 'Get my first internship';
-  const recommendation = recommendRoleFromOnboarding({
-    interests: nextInterests,
-    experienceLevel: nextExp,
-    careerGoal: nextGoal,
-  });
+router.patch(
+  '/onboarding',
+  requireAuth,
+  validateBody(onboardingSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.validatedBody;
+    const current = req.user;
 
-  const nextRoleId = data.activeRoleId || (data.complete ? recommendation.roleId : current.active_role_id);
-  const nextOnboardingDone = data.complete ? 1 : current.onboarding_completed;
+    const nextInterests = data.interests ?? safeJsonParse(current.interests, []);
+    const nextExp = data.experienceLevel ?? current.experience_level ?? 'Complete beginner';
+    const nextGoal = data.careerGoal ?? current.career_goal ?? 'Get my first internship';
+    const recommendation = recommendRoleFromOnboarding({
+      interests: nextInterests,
+      experienceLevel: nextExp,
+      careerGoal: nextGoal,
+    });
 
-  db.prepare(`
-    UPDATE users SET
-      name = ?,
-      college = ?,
-      academic_year = ?,
-      graduation_year = ?,
-      department = ?,
-      experience_level = ?,
-      interests = ?,
-      weekly_hours = ?,
-      career_goal = ?,
-      active_role_id = ?,
-      preferred_domain = ?,
-      onboarding_completed = ?,
-      updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    data.name ?? current.name,
-    data.college ?? current.college,
-    data.academicYear ?? current.academic_year,
-    data.graduationYear ?? current.graduation_year ?? '2028',
-    data.department ?? current.department,
-    nextExp,
-    JSON.stringify(nextInterests),
-    data.weeklyHours ?? current.weekly_hours,
-    nextGoal,
-    nextRoleId,
-    nextInterests[0] || current.preferred_domain,
-    nextOnboardingDone,
-    current.id
-  );
+    const nextRoleId = data.activeRoleId || (data.complete ? recommendation.roleId : current.active_role_id);
+    const nextOnboardingDone = data.complete ? db.bool(true) : db.bool(Boolean(current.onboarding_completed));
 
-  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(current.id);
+    await db.run(
+      `UPDATE users SET
+        name = ?,
+        college = ?,
+        academic_year = ?,
+        graduation_year = ?,
+        department = ?,
+        experience_level = ?,
+        interests = ?,
+        weekly_hours = ?,
+        career_goal = ?,
+        active_role_id = ?,
+        preferred_domain = ?,
+        onboarding_completed = ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?`,
+      data.name ?? current.name,
+      data.college ?? current.college,
+      data.academicYear ?? current.academic_year,
+      data.graduationYear ?? current.graduation_year ?? '2028',
+      data.department ?? current.department,
+      nextExp,
+      JSON.stringify(nextInterests),
+      data.weeklyHours ?? current.weekly_hours,
+      nextGoal,
+      nextRoleId,
+      nextInterests[0] || current.preferred_domain,
+      nextOnboardingDone,
+      current.id
+    );
 
-  if (data.complete) {
-    generateBalancedWeeklyTasks(updated);
-    logUserActivity(current.id, 'onboarding_complete', `Completed guided onboarding (${nextRoleId})`, 15);
-  }
+    const updated = await db.get('SELECT * FROM users WHERE id = ?', current.id);
 
-  const recRole = db.prepare('SELECT id, role_name, difficulty, estimated_duration FROM career_roles WHERE id = ?').get(
-    recommendation.roleId
-  );
+    if (data.complete) {
+      await generateBalancedWeeklyTasks(updated, { mode: 'rebalance' });
+      await logUserActivity(current.id, 'onboarding_complete', `Completed guided onboarding (${nextRoleId})`, 15);
+    }
 
-  res.json({
-    user: sanitizeUser(updated),
-    recommendation: {
-      roleId: recRole?.id || recommendation.roleId,
-      roleName: recRole?.role_name || 'Full Stack Web Developer',
-      difficulty: recRole?.difficulty || 'Beginner-Friendly',
-      estimatedDuration: recRole?.estimated_duration || '4–6 months',
-      reason: recommendation.reason,
-    },
-  });
-});
+    const recRole = await db.get(
+      'SELECT id, role_name, difficulty, estimated_duration FROM career_roles WHERE id = ?',
+      recommendation.roleId
+    );
 
-router.patch('/mode', requireAuth, validateBody(modeSchema), (req, res) => {
-  db.prepare("UPDATE users SET learning_mode = ?, updated_at = datetime('now') WHERE id = ?").run(
-    req.validatedBody.learningMode,
-    req.user.id
-  );
-  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
-  res.json({ user: sanitizeUser(updated) });
-});
+    res.json({
+      user: sanitizeUser(updated),
+      recommendation: {
+        roleId: recRole?.id || recommendation.roleId,
+        roleName: recRole?.role_name || 'Full Stack Web Developer',
+        difficulty: recRole?.difficulty || 'Beginner-Friendly',
+        estimatedDuration: recRole?.estimated_duration || '4–6 months',
+        reason: recommendation.reason,
+      },
+    });
+  })
+);
+
+router.patch(
+  '/mode',
+  requireAuth,
+  validateBody(modeSchema),
+  asyncHandler(async (req, res) => {
+    await db.run(
+      'UPDATE users SET learning_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      req.validatedBody.learningMode,
+      req.user.id
+    );
+    const updated = await db.get('SELECT * FROM users WHERE id = ?', req.user.id);
+    res.json({ user: sanitizeUser(updated) });
+  })
+);
 
 export default router;

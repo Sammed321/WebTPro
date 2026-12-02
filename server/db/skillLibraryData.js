@@ -469,28 +469,86 @@ const CORE_TOPICS = {
   },
 };
 
+import { EXTRA_BANK_QUESTIONS, EXPANDED_CORE_TOPICS } from './expandedCurriculum.js';
+
 function resolveCoreKey(skillName = '') {
   const n = skillName.toLowerCase();
   if (n.includes('html')) return 'html';
   if (n === 'css' || n.includes('modern css') || n.includes('tailwind')) return 'css';
   if (n.includes('javascript')) return 'javascript';
   if (n.includes('react')) return 'react';
-  if (n === 'sql' || n.includes('sql ')) return 'sql';
+  if (n.includes('typescript')) return 'typescript';
+  if (n === 'node.js' || n.includes('node.js / backend')) return 'node';
+  if (n.includes('express')) return 'express';
+  if (n.includes('auth') || n.includes('cryptography')) return 'auth';
+  if (n === 'sql' || n.includes('sql ') || n.includes('postgresql') || n.includes('dbms')) return 'sql';
   if (n === 'git' || n.startsWith('git ') || n.startsWith('git,')) return 'git';
+  if (n.includes('python')) return 'python';
+  if (n.includes('numpy') || n.includes('pandas')) return 'numpy_pandas';
+  if (n.includes('scikit-learn') || n.includes('supervised & unsupervised')) return 'ml_sklearn';
+  if (n.includes('statistic') || n.includes('probability') || n.includes('a/b testing')) return 'statistics';
+  if (n.includes('visualization') || n.includes('matplotlib') || n.includes('power bi')) return 'dataviz';
+  if (n.includes('network') || n.includes('tcp/ip') || n.includes('http')) return 'networking';
+  if (n.includes('linux')) return 'linux';
+  if (n.includes('owasp') || n.includes('burp') || n.includes('portswigger')) return 'owasp';
   return null;
 }
 
-export function getSkillCurriculum(skillRow, roleRow) {
+function getAllTopics() {
+  return { ...CORE_TOPICS, ...EXPANDED_CORE_TOPICS };
+}
+
+function buildQuestionBankForTopic(coreKey, core) {
+  const baseQuestions = (core.quiz || []).map((q, idx) => ({
+    id: q.id || `${coreKey}-q${idx + 1}`,
+    difficulty: q.difficulty || (idx === 0 ? 'Beginner' : idx === 1 ? 'Intermediate' : 'Scenario'),
+    question: q.question,
+    options: q.options,
+    correctIndex: q.correctIndex,
+    explanation: q.explanation,
+  }));
+  const extras = EXTRA_BANK_QUESTIONS[coreKey] || [];
+  return [...baseQuestions, ...extras];
+}
+
+function selectQuestions(bank, { shuffle = false, questionIds = null, count = 3 } = {}) {
+  if (Array.isArray(questionIds) && questionIds.length > 0) {
+    const byId = new Map(bank.map((q) => [q.id, q]));
+    const exact = questionIds.map((id) => byId.get(id)).filter(Boolean);
+    if (exact.length > 0) return exact;
+  }
+  if (!shuffle) {
+    return bank.slice(0, Math.min(count, bank.length));
+  }
+  const copy = [...bank];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, Math.min(Math.max(count, 4), copy.length));
+}
+
+export function getSkillCurriculum(skillRow, roleRow, options = {}) {
+  const allTopics = getAllTopics();
   const coreKey = resolveCoreKey(skillRow.skill_name);
-  const core = coreKey ? CORE_TOPICS[coreKey] : null;
+  const core = coreKey ? allTopics[coreKey] : null;
   const roleName = roleRow?.role_name || 'Software Engineering';
 
   if (core) {
+    const bank = buildQuestionBankForTopic(coreKey, core);
+    const selectedQuiz = selectQuestions(bank, {
+      shuffle: Boolean(options.shuffle),
+      questionIds: options.questionIds,
+      count: options.shuffle ? 4 : 3,
+    });
+
     return {
       skillId: skillRow.id,
       skillName: skillRow.skill_name,
       category: skillRow.category,
       roleName,
+      contentDepth: 'full_lesson',
+      contentDepthLabel: 'Full Interactive Lesson + Scenario Question Bank',
       importanceLevel: skillRow.importance_level,
       proficiencyLevel: skillRow.proficiency_level,
       estimatedDuration: `${skillRow.estimated_hours} hours (~${Math.max(1, Math.ceil(skillRow.estimated_hours / 6))} week${skillRow.estimated_hours > 6 ? 's' : ''} at 6 hrs/wk)`,
@@ -507,11 +565,12 @@ export function getSkillCurriculum(skillRow, roleRow) {
       recommendedResources: [
         { label: skillRow.resource_label, url: skillRow.resource_url },
       ],
-      quiz: core.quiz,
+      questionBankSize: bank.length,
+      quiz: selectedQuiz,
     };
   }
 
-  // Structured domain-aware curriculum for every specialized skill across all 12 roles
+  // Structured domain-aware curriculum for specialized skills not yet covered by bespoke full lessons
   const name = skillRow.skill_name;
   const cat = skillRow.category;
   const isBeginner = skillRow.proficiency_level === 'Beginner';
@@ -524,6 +583,8 @@ export function getSkillCurriculum(skillRow, roleRow) {
     skillName: name,
     category: cat,
     roleName,
+    contentDepth: 'structured_guide',
+    contentDepthLabel: 'Structured Study Guide (Topics, Mini-Project & Quiz)',
     importanceLevel: skillRow.importance_level,
     proficiencyLevel: skillRow.proficiency_level,
     estimatedDuration: `${skillRow.estimated_hours} hours (~${Math.max(1, Math.ceil(skillRow.estimated_hours / 6))} week${skillRow.estimated_hours > 6 ? 's' : ''} at 6 hrs/wk)`,

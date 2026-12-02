@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import type { SkillCurriculum, SkillStatus, ValidationTier } from '../types';
+import type { QuizAttemptRecord, SkillCurriculum, SkillStatus, ValidationTier } from '../types';
 import { Badge, Button, Card, PageLoader } from '../components/ui/Primitives';
 
 export function SkillDetailPage() {
@@ -45,21 +45,31 @@ export function SkillDetailPage() {
 
   // Evidence state
   const [evidenceNote, setEvidenceNote] = useState('');
+  const [attemptHistory, setAttemptHistory] = useState<QuizAttemptRecord[]>([]);
+  const [shuffling, setShuffling] = useState(false);
 
-  useEffect(() => {
+  const loadSkill = async (shuffle = false) => {
     if (!skillId) return;
-    setLoading(true);
+    if (!shuffle) setLoading(true);
+    else setShuffling(true);
     setQuizResult(null);
     setAnswers({});
-    api.skills
-      .get(skillId)
-      .then((res) => {
-        setCurriculum(res.curriculum);
-        setProgress(res.userProgress);
-        setEvidenceNote(res.userProgress.evidenceNote || '');
-      })
-      .catch(() => toast.error('Skill curriculum not found'))
-      .finally(() => setLoading(false));
+    try {
+      const res = await api.skills.get(skillId, shuffle);
+      setCurriculum(res.curriculum);
+      setProgress(res.userProgress);
+      setEvidenceNote(res.userProgress.evidenceNote || '');
+      setAttemptHistory(res.attemptHistory || []);
+    } catch {
+      toast.error('Skill curriculum not found');
+    } finally {
+      setLoading(false);
+      setShuffling(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSkill(false);
   }, [skillId]);
 
   const ensureAuth = async () => {
@@ -91,19 +101,21 @@ export function SkillDetailPage() {
     }
     setSubmitting(true);
     try {
-      const res = await api.skills.verifyQuiz(skillId, arr);
+      const qIds = curriculum.quiz.map((q) => q.id).filter(Boolean) as string[];
+      const res = await api.skills.verifyQuiz(skillId, arr, qIds.length ? qIds : undefined);
       setQuizResult({
         passed: res.passed,
         scorePercent: res.scorePercent,
         results: res.results,
       });
+      if (res.attemptHistory) setAttemptHistory(res.attemptHistory);
       setProgress((prev) =>
         prev
           ? {
               ...prev,
               status: res.status,
               validationTier: res.validationTier,
-              quizScore: res.scorePercent,
+              quizScore: res.bestQuizScore ?? res.scorePercent,
             }
           : prev
       );
@@ -180,6 +192,11 @@ export function SkillDetailPage() {
           <Badge variant="neutral">
             <Clock className="h-3 w-3" /> {curriculum.estimatedDuration}
           </Badge>
+          {curriculum.contentDepthLabel && (
+            <Badge variant={curriculum.contentDepth === 'full_lesson' ? 'emerald' : 'neutral'}>
+              {curriculum.contentDepth === 'full_lesson' ? 'Full Lesson' : 'Structured Guide'}
+            </Badge>
+          )}
         </div>
 
         <h1 className="text-2xl sm:text-4xl font-extrabold text-primary">{curriculum.skillName}</h1>
@@ -365,25 +382,35 @@ export function SkillDetailPage() {
 
         {/* Tier 2: Knowledge Check Quiz */}
         <div className="rounded-xl border border-borderc bg-elevated/55 p-4 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
               Step 2 — Knowledge Check Quiz (Earn Assessment-Verified)
             </span>
-            {progress.quizScore !== null && (
-              <Badge variant={progress.quizScore >= 67 ? 'emerald' : 'amber'}>
-                Last score: {progress.quizScore}%
-              </Badge>
-            )}
+            <div className="flex items-center gap-2">
+              {(curriculum.questionBankSize ?? 0) > 3 && (
+                <Button size="sm" variant="outline" onClick={() => loadSkill(true)} disabled={shuffling}>
+                  {shuffling ? 'Shuffling...' : `Shuffle Questions (Bank: ${curriculum.questionBankSize})`}
+                </Button>
+              )}
+              {progress.quizScore !== null && (
+                <Badge variant={progress.quizScore >= 67 ? 'emerald' : 'amber'}>
+                  Best score: {progress.quizScore}%
+                </Badge>
+              )}
+            </div>
           </div>
 
           <div className="space-y-4">
             {curriculum.quiz.map((q) => {
               const feedback = quizResult?.results.find((r) => r.index === q.index);
               return (
-                <div key={q.index} className="space-y-2 rounded-xl bg-surface border border-borderc p-3.5">
-                  <p className="text-sm font-medium text-primary">
-                    {q.index + 1}. {q.question}
-                  </p>
+                <div key={q.id || q.index} className="space-y-2 rounded-xl bg-surface border border-borderc p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-medium text-primary">
+                      {q.index + 1}. {q.question}
+                    </p>
+                    {q.difficulty && <Badge variant="neutral">{q.difficulty}</Badge>}
+                  </div>
                   <div className="grid gap-1.5">
                     {q.options.map((opt, optIdx) => {
                       const picked = answers[q.index] === optIdx;
@@ -426,6 +453,19 @@ export function SkillDetailPage() {
           <Button onClick={handleQuizSubmit} disabled={submitting} size="sm">
             <Sparkles className="h-3.5 w-3.5" /> {submitting ? 'Checking...' : 'Submit Knowledge Check'}
           </Button>
+
+          {attemptHistory.length > 0 && (
+            <div className="pt-3 border-t border-borderc/60 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Recent Attempt History</p>
+              <div className="flex flex-wrap gap-2">
+                {attemptHistory.slice(0, 5).map((att) => (
+                  <Badge key={att.id} variant={att.passed ? 'emerald' : 'neutral'}>
+                    {att.scorePercent}% ({att.correctCount}/{att.totalQuestions})
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Tier 3: Practical & Mini-Project Evidence */}

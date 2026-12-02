@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowRight, Briefcase, CheckCircle2, FolderGit2, Info, Sparkles } from 'lucide-react';
 import { api } from '../lib/api';
-import type { InternshipCenterData } from '../types';
+import type { InternshipCenterData, JdComparisonResult } from '../types';
 import { Badge, Button, Card, PageLoader, ProgressRing } from '../components/ui/Primitives';
 
 export function InternshipCenterPage({
@@ -16,6 +16,10 @@ export function InternshipCenterPage({
   const [tab, setTab] = useState<'report' | 'portfolio' | 'interview'>(
     focusMode === 'interview' ? 'interview' : focusMode === 'resume' ? 'portfolio' : 'report'
   );
+  const [jdTitle, setJdTitle] = useState('Software Engineering Intern');
+  const [jdText, setJdText] = useState('');
+  const [comparingJd, setComparingJd] = useState(false);
+  const [jdResult, setJdResult] = useState<JdComparisonResult | null>(null);
 
   const loadCenter = () => {
     api.internship
@@ -66,6 +70,23 @@ export function InternshipCenterPage({
     } catch {
       toast.error('Failed to save checklist item');
       loadCenter();
+    }
+  };
+
+  const handleCompareJd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (jdText.trim().length < 15) {
+      toast.error('Paste a short internship description (15+ characters) first.');
+      return;
+    }
+    setComparingJd(true);
+    try {
+      const res = await api.internship.compareJd(jdTitle.trim() || 'Target Intern', jdText.trim());
+      setJdResult(res);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'JD analysis failed');
+    } finally {
+      setComparingJd(false);
     }
   };
 
@@ -189,6 +210,65 @@ export function InternshipCenterPage({
               ))}
             </div>
           </div>
+
+          {/* Job Description Fit Checker */}
+          <Card className="p-6 space-y-4">
+            <div>
+              <Badge variant="violet">Internship Matcher</Badge>
+              <h2 className="text-lg font-extrabold text-primary mt-1.5">Compare Against an Internship Posting</h2>
+              <p className="text-xs text-secondary mt-0.5">
+                Paste requirements from any internship listing to check how your assessed & verified skills match up.
+              </p>
+            </div>
+            <form onSubmit={handleCompareJd} className="space-y-3">
+              <input
+                value={jdTitle}
+                onChange={(e) => setJdTitle(e.target.value)}
+                placeholder="Role title (e.g., Frontend Intern)"
+                className="w-full rounded-xl border border-borderc bg-canvas px-3.5 py-2 text-sm text-primary"
+              />
+              <textarea
+                rows={3}
+                value={jdText}
+                onChange={(e) => setJdText(e.target.value)}
+                placeholder="Paste job requirements e.g. Looking for React, TypeScript, REST APIs, SQL, Git, Node.js..."
+                className="w-full rounded-xl border border-borderc bg-canvas px-3.5 py-2.5 text-sm text-primary"
+              />
+              <Button type="submit" size="sm" disabled={comparingJd}>
+                {comparingJd ? 'Matching Requirements...' : 'Analyze Skill Match'}
+              </Button>
+            </form>
+
+            {jdResult && (
+              <div className="rounded-2xl border border-borderc bg-canvas p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-primary">{jdResult.jobTitle}</h3>
+                  <Badge variant={jdResult.estimatedFitPercent >= 70 ? 'emerald' : 'amber'}>
+                    {jdResult.estimatedFitPercent}% Requirement Fit ({jdResult.extractedCount} matched terms)
+                  </Badge>
+                </div>
+                <p className="text-xs text-secondary">{jdResult.guidance}</p>
+                <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                  <div>
+                    <p className="font-semibold text-[#16A34A] mb-1">Covered Skills ({jdResult.coveredSkills.length})</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {jdResult.coveredSkills.map((s) => (
+                        <Badge key={s.skillId} variant="emerald">{s.skillName}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-rose-500 mb-1">Missing / Learning ({jdResult.missingSkills.length})</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {jdResult.missingSkills.map((s) => (
+                        <Badge key={s.skillId} variant="rose">{s.skillName}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </Card>
         </div>
       )}
 

@@ -3,10 +3,13 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Award,
+  Bot,
   Briefcase,
   CalendarDays,
   ChevronRight,
+  Code2,
   Compass,
+  Flame,
   FolderGit2,
   GraduationCap,
   HelpCircle,
@@ -19,6 +22,7 @@ import {
   Moon,
   Route,
   Settings,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Sun,
@@ -35,6 +39,7 @@ const NAV_GROUPS = [
     group: 'MAIN',
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { to: '/growth', label: 'Daily Growth & XP', icon: Flame },
       { to: '/journey', label: 'My Career Journey', icon: Route },
     ],
   },
@@ -49,14 +54,17 @@ const NAV_GROUPS = [
     group: 'LEARN',
     items: [
       { to: '/skills', label: 'Learning Hub', icon: Library },
+      { to: '/arena', label: 'Practice Arena', icon: Code2 },
       { to: '/roadmap', label: 'My Roadmap', icon: Map },
       { to: '/weekly-planner', label: 'Weekly Planner', icon: CalendarDays },
+      { to: '/mentor', label: 'AI Career Mentor', icon: Bot },
     ],
   },
   {
     group: 'PREPARE',
     items: [
       { to: '/projects', label: 'Projects', icon: FolderGit2 },
+      { to: '/career-studio', label: 'Career Studio', icon: ShieldCheck },
       { to: '/internship', label: 'Internship Readiness', icon: Briefcase },
       { to: '/interview-prep', label: 'Interview Preparation', icon: MessageSquareCode },
     ],
@@ -80,12 +88,16 @@ const MOBILE_BOTTOM_NAV = [
 
 const ROUTE_TITLES: Record<string, string> = {
   dashboard: 'Dashboard',
+  growth: 'Daily Growth & XP',
   journey: 'My Career Journey',
   roles: 'Explore Careers',
   skills: 'Learning Hub',
+  arena: 'Practice & Revision Arena',
+  'career-studio': 'Career Studio',
   assessment: 'Skill Assessment',
   resources: 'Learning Resources',
   roadmap: 'My Roadmap',
+  mentor: 'AI Career Mentor',
   planner: 'Weekly Planner',
   'weekly-planner': 'Weekly Planner',
   projects: 'Projects',
@@ -144,7 +156,7 @@ const WALKTHROUGH_STEPS = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, logout, loginDemo, setLearningMode } = useAuth();
+  const { user, logout, loginDemo, resetDemo, setLearningMode } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -165,9 +177,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     navigate('/');
   };
 
-  const handleDemoSwitch = async () => {
-    await loginDemo();
+  const handleDemoSwitch = async (persona: 'beginner' | 'intermediate' | 'advanced' = 'intermediate') => {
+    await loginDemo(persona);
+    toast.success(`Switched to ${persona} Demo Persona`);
     navigate('/dashboard');
+  };
+
+  const handleResetDemo = async () => {
+    try {
+      await resetDemo(user?.demoPersona || 'intermediate');
+      toast.success('Demo state reset to clean predictable defaults.');
+      navigate(0);
+    } catch {
+      toast.error('Could not reset demo');
+    }
   };
 
   const handleToggleMode = async () => {
@@ -257,7 +280,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Button size="sm" className="w-full" onClick={() => navigate('/auth')}>
               Sign In / Sign Up
             </Button>
-            <Button variant="outline" size="sm" className="w-full" onClick={handleDemoSwitch}>
+            <Button variant="outline" size="sm" className="w-full" onClick={() => handleDemoSwitch('intermediate')}>
               <Award className="h-3.5 w-3.5" /> Sample Demo
             </Button>
           </div>
@@ -369,9 +392,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {user?.isDemo && (
             <div className="border-t border-[#F9D83D]/50 bg-[#FFF3A6]/50 px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#171717]">
-              <span className="font-medium">
-                Sample Student Journey: Exploring demo data. Create a personal account to save your own progress.
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">
+                  Demo Mode ({user.demoPersona || 'intermediate'}):
+                </span>
+                {(['beginner', 'intermediate', 'advanced'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => handleDemoSwitch(p)}
+                    className={cn(
+                      'rounded-full px-2.5 py-0.5 font-semibold capitalize border transition',
+                      (user.demoPersona || 'intermediate') === p
+                        ? 'bg-[#171717] text-white border-[#171717]'
+                        : 'bg-white/70 text-[#171717] border-[#171717]/20 hover:bg-white'
+                    )}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  className="rounded-full px-2.5 py-0.5 font-semibold bg-white/80 border border-[#171717]/20 hover:bg-white"
+                >
+                  Reset Demo
+                </button>
+              </div>
               <Link to="/auth?mode=signup" className="font-bold underline">
                 Create Personal Account
               </Link>

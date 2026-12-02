@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
+  Code2,
   Compass,
   Flame,
   Info,
@@ -15,8 +17,10 @@ import {
   Play,
   Sparkles,
   TrendingUp,
+  Zap,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import type { DashboardData } from '../types';
 import { Badge, Button, Card, PageLoader } from '../components/ui/Primitives';
 
@@ -73,17 +77,19 @@ const TOOL_CATEGORIES = [
 ];
 
 export function DashboardPage() {
+  const { user: authUser } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoading(true);
     api.dashboard
       .get()
       .then(setData)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load dashboard'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [authUser?.id]);
 
   if (loading) return <PageLoader label="Loading your career mentor dashboard..." />;
   if (error || !data) {
@@ -96,6 +102,7 @@ export function DashboardPage() {
 
   const {
     user,
+    dailyGrowth,
     activeRole,
     nextBestAction,
     continueLearning,
@@ -105,6 +112,17 @@ export function DashboardPage() {
     readiness,
     weeklyActivity,
   } = data;
+
+  const handleCompleteMission = async (missionId: string) => {
+    try {
+      const res = await api.engagement.completeMission(missionId);
+      toast.success(res.alreadyCompleted ? 'Already completed today.' : `Mission completed! +${res.xpAwarded} XP`);
+      const fresh = await api.dashboard.get();
+      setData(fresh);
+    } catch {
+      toast.error('Could not complete mission');
+    }
+  };
 
   const firstName = user.name.replace(' (Sample Profile)', '').split(' ')[0];
 
@@ -143,6 +161,11 @@ export function DashboardPage() {
             <div className="mt-4">
               <p className="text-3xl font-extrabold text-primary">{widgets.readinessScore}%</p>
               <p className="text-xs font-medium text-[#39B8A5] mt-1">{widgets.readinessLevel}</p>
+              {typeof widgets.evidenceCoveragePercent === 'number' && (
+                <p className="text-[11px] text-muted mt-0.5">
+                  {widgets.evidenceCoveragePercent}% verified · {widgets.selfAssessedScore ?? widgets.readinessScore}% self-rated
+                </p>
+              )}
             </div>
           </Card>
 
@@ -187,6 +210,26 @@ export function DashboardPage() {
           <Info className="h-3.5 w-3.5 text-[#39B8A5] shrink-0" />
           <span>{readiness.disclaimer}</span>
         </p>
+
+        {readiness.explanations && readiness.explanations.length > 0 && (
+          <Card className="bg-canvas/70 border border-borderc p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                Why Your Readiness Score Looks Like This
+              </span>
+              {readiness.biggestGap && (
+                <Badge variant="amber">
+                  Biggest Gap: {readiness.biggestGap.skillName}
+                </Badge>
+              )}
+            </div>
+            <ul className="space-y-1 text-xs text-secondary list-disc pl-4">
+              {readiness.explanations.map((ex, i) => (
+                <li key={i}>{ex}</li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </section>
 
       {/* SECTION 3 — CONTINUE LEARNING (Single Focused Next Step Card) */}
@@ -225,7 +268,125 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {/* SECTION 4 — YOUR CAREER ROADMAP (Next 3 Milestones Only) */}
+      {/* SECTION 4 — MY DAILY GROWTH (Progressive Disclosure) */}
+      {dailyGrowth && (
+        <section aria-label="My Daily Growth" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-primary">My Daily Growth</h2>
+              <p className="text-sm text-secondary mt-0.5">
+                Level {dailyGrowth.levelInfo.level} ({dailyGrowth.levelInfo.title}) · {dailyGrowth.weeklyConsistencyPercent}% weekly consistency
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link to="/arena">
+                <Button variant="outline" size="sm">
+                  <Code2 className="h-3.5 w-3.5" /> Open Arena
+                </Button>
+              </Link>
+              <Link to="/growth">
+                <Button variant="outline" size="sm">
+                  Full Streak & XP Log <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            <Card className="lg:col-span-4 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-canvas border border-borderc p-3">
+                  <span className="text-[11px] font-bold uppercase text-muted flex items-center gap-1">
+                    <Flame className="h-3.5 w-3.5 text-[#F9D83D]" /> Streak
+                  </span>
+                  <p className="text-xl font-extrabold text-primary mt-1">{dailyGrowth.currentStreak}d</p>
+                </div>
+                <div className="rounded-xl bg-canvas border border-borderc p-3">
+                  <span className="text-[11px] font-bold uppercase text-muted flex items-center gap-1">
+                    <Zap className="h-3.5 w-3.5 text-[#7766D8]" /> Total XP
+                  </span>
+                  <p className="text-xl font-extrabold text-primary mt-1">{dailyGrowth.xpTotal}</p>
+                </div>
+                <div className="rounded-xl bg-canvas border border-borderc p-3">
+                  <span className="text-[11px] font-bold uppercase text-muted">Coding Solved</span>
+                  <p className="text-xl font-extrabold text-primary mt-1">{dailyGrowth.codingSolvedCount}</p>
+                </div>
+                <div className="rounded-xl bg-canvas border border-borderc p-3">
+                  <span className="text-[11px] font-bold uppercase text-muted">Active Days</span>
+                  <p className="text-xl font-extrabold text-primary mt-1">{dailyGrowth.weeklyActiveDays}/7</p>
+                </div>
+              </div>
+
+              {dailyGrowth.nextCodingChallenge && (
+                <div className="rounded-xl border border-borderc bg-canvas p-3 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase text-muted">Next Coding Challenge</p>
+                    <p className="font-bold text-primary">{dailyGrowth.nextCodingChallenge.title}</p>
+                  </div>
+                  <Link to="/arena" className="font-bold text-[#7766D8] hover:underline shrink-0">
+                    Solve →
+                  </Link>
+                </div>
+              )}
+
+              {dailyGrowth.recentAchievements.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {dailyGrowth.recentAchievements.map((b) => (
+                    <Badge key={b.badge_key} variant="yellow">
+                      <Award className="h-3 w-3" /> {b.title}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card className="lg:col-span-8 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-primary">Today’s 3 Daily Missions</h3>
+                <Badge variant="violet">
+                  {dailyGrowth.missions.filter((m) => m.completed).length}/3 Done
+                </Badge>
+              </div>
+              <div className="space-y-2.5">
+                {dailyGrowth.missions.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      m.completed ? 'border-[#16A34A]/35 bg-[#16A34A]/10' : 'border-borderc bg-canvas/60'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="neutral">{m.missionType}</Badge>
+                        <Badge variant="yellow">+{m.xpReward} XP</Badge>
+                        <span className="text-[11px] text-muted">{m.durationMinutes} min</span>
+                      </div>
+                      <p className={`text-sm font-bold mt-1 ${m.completed ? 'line-through text-secondary' : 'text-primary'}`}>
+                        {m.title}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Link to={m.targetPath}>
+                        <Button size="sm" variant="outline">Open</Button>
+                      </Link>
+                      <Button
+                        size="sm"
+                        variant={m.completed ? 'outline' : 'primary'}
+                        disabled={m.completed}
+                        onClick={() => handleCompleteMission(m.id)}
+                      >
+                        {m.completed ? 'Done' : 'Complete'}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 5 — YOUR CAREER ROADMAP (Next 3 Milestones Only) */}
       <section aria-label="Your Career Roadmap" className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>

@@ -107,11 +107,11 @@ export function AuthPage() {
     }
   };
 
-  const handleDemoLogin = async () => {
+  const handleDemoLogin = async (persona: 'beginner' | 'intermediate' | 'advanced' = 'intermediate') => {
     setSubmitting(true);
     try {
-      await loginDemo();
-      toast.success('Entered Sample Student Demo Mode.');
+      await loginDemo(persona);
+      toast.success(`Entered ${persona} Demo Persona.`);
       navigate('/dashboard');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not start demo');
@@ -411,17 +411,31 @@ export function AuthPage() {
           </div>
 
           {mode !== 'forgot' && (
-            <div className="mt-6 pt-5 border-t border-borderc space-y-2.5">
+            <div className="mt-6 pt-5 border-t border-borderc space-y-3">
               <div className="grid sm:grid-cols-2 gap-2.5">
                 <Button type="button" variant="outline" onClick={() => setGoogleOpen(true)}>
                   <Chrome className="h-4 w-4 text-[#7766D8]" /> Continue with Google
                 </Button>
-                <Button type="button" variant="secondary" onClick={handleDemoLogin} disabled={submitting}>
+                <Button type="button" variant="secondary" onClick={() => handleDemoLogin('intermediate')} disabled={submitting}>
                   <Sparkles className="h-4 w-4 text-[#F9D83D]" /> Try Sample Demo
                 </Button>
               </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-[11px]">
+                <span className="text-muted">Demo Personas:</span>
+                {(['beginner', 'intermediate', 'advanced'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleDemoLogin(p)}
+                    className="rounded-full border border-borderc bg-canvas px-2.5 py-0.5 font-semibold capitalize text-secondary hover:text-primary hover:border-[#F9D83D] transition"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
               <p className="text-[11px] text-center text-muted">
-                Google login runs in local sandbox preview mode unless live Supabase OAuth keys are configured.
+                Google sandbox preview is local development only unless live OAuth credentials are configured.
               </p>
             </div>
           )}

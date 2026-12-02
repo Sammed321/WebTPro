@@ -37,12 +37,12 @@ export function WeeklyPlannerPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleAutoGenerate = async () => {
+  const handleAutoGenerate = async (mode: 'rebalance' | 'fresh' = 'rebalance') => {
     setGenerating(true);
     try {
-      const res = await api.planner.autoGenerate();
+      const res = await api.planner.autoGenerate(mode);
       setData(res);
-      toast.success('Generated a balanced 7-day study schedule!');
+      toast.success(res.adaptationNotes?.[0] || 'Updated weekly study schedule!');
     } catch {
       toast.error('Failed to auto-generate schedule');
     } finally {
@@ -130,15 +130,24 @@ export function WeeklyPlannerPage() {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" onClick={handleAutoGenerate} disabled={generating}>
+          <Button variant="outline" onClick={() => handleAutoGenerate('rebalance')} disabled={generating}>
             <RefreshCw className={`h-4 w-4 ${generating ? 'animate-spin' : ''}`} />
-            {generating ? 'Generating...' : 'Auto-Suggest Week'}
+            {generating ? 'Adapting...' : 'Rebalance Open Tasks'}
+          </Button>
+          <Button variant="ghost" onClick={() => handleAutoGenerate('fresh')} disabled={generating}>
+            Reset Week
           </Button>
           <Button onClick={() => setAddOpen(true)}>
             <Plus className="h-4 w-4" /> Add Task
           </Button>
         </div>
       </div>
+
+      {data.adaptationNotes && data.adaptationNotes.length > 0 && (
+        <Card className="bg-[#FFFBEA] dark:bg-elevated border-[#F9D83D]/50 p-4 text-xs text-primary">
+          <strong>Adaptive Schedule Update:</strong> {data.adaptationNotes.join(' ')}
+        </Card>
+      )}
 
       {/* Consistency Chart & Progress */}
       <div className="grid gap-6 lg:grid-cols-12">
@@ -248,7 +257,12 @@ export function WeeklyPlannerPage() {
                             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                               <Badge variant="neutral">{task.durationMinutes} min</Badge>
                               <Badge variant="violet">{task.taskType}</Badge>
+                              {task.status === 'rescheduled' && <Badge variant="amber">Rescheduled</Badge>}
+                              {task.status === 'missed' && <Badge variant="rose">Missed</Badge>}
                             </div>
+                            {task.rescheduleNote && (
+                              <p className="text-[11px] text-muted mt-1">{task.rescheduleNote}</p>
+                            )}
                           </div>
                         </label>
 

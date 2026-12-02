@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { db } from '../db/sqlite.js';
+import { db } from '../db/adapter.js';
+import { asyncHandler } from '../middleware/asyncHandler.js';
 import { requireAuth, logUserActivity } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { computeReadiness } from '../services/readinessEngine.js';
@@ -27,8 +28,8 @@ const bulkUpdateSchema = z.object({
     .min(1),
 });
 
-function getUserSkillData(userId) {
-  const rows = db.prepare('SELECT * FROM user_skills WHERE user_id = ?').all(userId);
+export async function getUserSkillData(userId) {
+  const rows = await db.all('SELECT * FROM user_skills WHERE user_id = ?', userId);
   const statusMap = {};
   const evidenceMap = {};
   for (const r of rows) {
@@ -39,24 +40,26 @@ function getUserSkillData(userId) {
       practicalDone: Boolean(r.practical_done),
       miniProjectDone: Boolean(r.mini_project_done),
       evidenceNote: r.evidence_note || '',
+      evidenceUrl: r.evidence_url || '',
     };
   }
   return { statusMap, evidenceMap };
 }
 
-function getAssessmentPayload(user, requestedRoleId) {
+async function getAssessmentPayload(user, requestedRoleId) {
   const roleId = requestedRoleId || user.active_role_id || 'fullstack-web-developer';
-  const role = db.prepare('SELECT * FROM career_roles WHERE id = ?').get(roleId);
+  const role = await db.get('SELECT * FROM career_roles WHERE id = ?', roleId);
   if (!role) return null;
 
-  const skills = db.prepare('SELECT * FROM skills WHERE role_id = ? ORDER BY sequence_order ASC').all(role.id);
-  const { statusMap, evidenceMap } = getUserSkillData(user.id);
+  const skills = await db.all('SELECT * FROM skills WHERE role_id = ? ORDER BY sequence_order ASC', role.id);
+  const projects = await db.all('SELECT * FROM projects WHERE role_id = ?', role.id);
+  const { statusMap, evidenceMap } = await getUserSkillData(user.id);
   const readiness = computeReadiness(skills, statusMap, evidenceMap);
   const recommendations = buildNextSkillRecommendations(readiness, {
     weeklyHours: user.weekly_hours,
     academicYear: user.academic_year,
   });
-  const nextBestAction = computeNextBestAction({ user, role, readiness });
+  const nextBestAction = computeNextBestAction({ user, role, readiness, projects });
 
   return {
     role: {
@@ -72,59 +75,82 @@ function getAssessmentPayload(user, requestedRoleId) {
   };
 }
 
-router.get('/', requireAuth, (req, res) => {
-  const roleId = req.query.roleId ? String(req.query.roleId) : undefined;
-  const payload = getAssessmentPayload(req.user, roleId);
-  if (!payload) {
-    return res.status(404).json({ error: 'Career role not found.' });
-  }
-  res.json(payload);
-});
-
-router.put('/skill', requireAuth, validateBody(updateSkillSchema), (req, res) => {
-  const { skillId, status } = req.validatedBody;
-  const skill = db.prepare('SELECT * FROM skills WHERE id = ?').get(skillId);
-  if (!skill) {
-    return res.status(404).json({ error: 'Skill not found.' });
-  }
-
-  db.prepare(`
-    INSERT INTO user_skills (id, user_id, skill_id, status, updated_at)
-    VALUES (?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(user_id, skill_id) DO UPDATE SET
-      status = excluded.status,
-      updated_at = datetime('now')
-  `).run(crypto.randomUUID(), req.user.id, skillId, status);
-
-  logUserActivity(req.user.id, 'skill_update', `Updated ${skill.skill_name} to "${status}"`, 20);
-
-  const payload = getAssessmentPayload(req.user, skill.role_id);
-  res.json(payload);
-});
-
-router.put('/bulk', requireAuth, validateBody(bulkUpdateSchema), (req, res) => {
-  const { updates } = req.validatedBody;
-  const upsert = db.prepare(`
-    INSERT INTO user_skills (id, user_id, skill_id, status, updated_at)
-    VALUES (?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(user_id, skill_id) DO UPDATE SET
-      status = excluded.status,
-      updated_at = datetime('now')
-  `);
-
-  let lastRoleId = req.user.active_role_id;
-  for (const item of updates) {
-    const sk = db.prepare('SELECT id, role_id FROM skills WHERE id = ?').get(item.skillId);
-    if (sk) {
-      upsert.run(crypto.randomUUID(), req.user.id, sk.id, item.status);
-      lastRoleId = sk.role_id;
+router.get(
+  '/',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const roleId = req.query.roleId ? String(req.query.roleId) : undefined;
+    const payload = await getAssessmentPayload(req.user, roleId);
+    if (!payload) {
+      return res.status(404).json({ error: 'Career role not found.' });
     }
-  }
+    res.json(payload);
+  })
+);
 
-  logUserActivity(req.user.id, 'assessment', `Updated ${updates.length} skills in assessment`, 25);
+router.put(
+  '/skill',
+  requireAuth,
+  validateBody(updateSkillSchema),
+  asyncHandler(async (req, res) => {
+    const { skillId, status } = req.validatedBody;
+    const skill = await db.get('SELECT * FROM skills WHERE id = ?', skillId);
+    if (!skill) {
+      return res.status(404).json({ error: 'Skill not found.' });
+    }
 
-  const payload = getAssessmentPayload(req.user, lastRoleId);
-  res.json(payload);
-});
+    await db.run(
+      `INSERT INTO user_skills (id, user_id, skill_id, status, updated_at)
+       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id, skill_id) DO UPDATE SET
+         status = excluded.status,
+         updated_at = CURRENT_TIMESTAMP`,
+      crypto.randomUUID(),
+      req.user.id,
+      skillId,
+      status
+    );
+
+    await logUserActivity(req.user.id, 'skill_update', `Updated ${skill.skill_name} to "${status}"`, 20);
+
+    const payload = await getAssessmentPayload(req.user, skill.role_id);
+    res.json(payload);
+  })
+);
+
+router.put(
+  '/bulk',
+  requireAuth,
+  validateBody(bulkUpdateSchema),
+  asyncHandler(async (req, res) => {
+    const { updates } = req.validatedBody;
+    let lastRoleId = req.user.active_role_id;
+
+    await db.transaction(async (tx) => {
+      for (const item of updates) {
+        const sk = await tx.get('SELECT id, role_id FROM skills WHERE id = ?', item.skillId);
+        if (sk) {
+          await tx.run(
+            `INSERT INTO user_skills (id, user_id, skill_id, status, updated_at)
+             VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT(user_id, skill_id) DO UPDATE SET
+               status = excluded.status,
+               updated_at = CURRENT_TIMESTAMP`,
+            crypto.randomUUID(),
+            req.user.id,
+            sk.id,
+            item.status
+          );
+          lastRoleId = sk.role_id;
+        }
+      }
+    });
+
+    await logUserActivity(req.user.id, 'assessment', `Updated ${updates.length} skills in assessment`, 25);
+
+    const payload = await getAssessmentPayload(req.user, lastRoleId);
+    res.json(payload);
+  })
+);
 
 export default router;

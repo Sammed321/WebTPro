@@ -6,12 +6,15 @@ export type RoleDifficulty = 'Beginner-Friendly' | 'Intermediate' | 'Advanced';
 export type AcademicYear = '1st Year' | '2nd Year' | '3rd Year' | '4th Year';
 export type LearningMode = 'guided' | 'advanced';
 
+export type DemoPersonaKey = 'beginner' | 'intermediate' | 'advanced';
+
 export interface User {
   id: string;
   name: string;
   email: string;
   authProvider: string;
   isDemo: boolean;
+  demoPersona?: DemoPersonaKey | null;
   college: string;
   academicYear: AcademicYear;
   graduationYear: string;
@@ -25,6 +28,15 @@ export interface User {
   weeklyHours: number;
   activeRoleId: string;
   streakCount: number;
+  longestStreak?: number;
+  streakFreezes?: number;
+  xpTotal?: number;
+  level?: number;
+  timezone?: string;
+  passportSlug?: string | null;
+  passportPublic?: boolean;
+  passportShowProjects?: boolean;
+  passportShowScores?: boolean;
   lastActiveDate?: string;
   createdAt?: string;
 }
@@ -91,6 +103,7 @@ export interface AssessedSkill {
   practicalDone: boolean;
   miniProjectDone: boolean;
   evidenceNote: string;
+  evidenceUrl?: string;
 }
 
 export interface SkillLibrarySummary {
@@ -105,11 +118,13 @@ export interface SkillLibrarySummary {
   estimatedHours: number;
   resourceUrl: string;
   resourceLabel: string;
+  contentDepth?: 'full_lesson' | 'structured_guide';
   status: SkillStatus;
   validationTier: ValidationTier;
   quizScore: number | null;
   practicalDone: boolean;
   miniProjectDone: boolean;
+  bookmarked?: boolean;
 }
 
 export interface SkillTopic {
@@ -121,11 +136,22 @@ export interface SkillTopic {
   expectedOutcome: string;
 }
 
+export interface QuizAttemptRecord {
+  id: string;
+  scorePercent: number;
+  correctCount: number;
+  totalQuestions: number;
+  passed: boolean;
+  createdAt: string;
+}
+
 export interface SkillCurriculum {
   skillId: string;
   skillName: string;
   category: string;
   roleName: string;
+  contentDepth?: 'full_lesson' | 'structured_guide';
+  contentDepthLabel?: string;
   importanceLevel: ImportanceLevel;
   proficiencyLevel: DifficultyLevel;
   estimatedDuration: string;
@@ -140,7 +166,14 @@ export interface SkillCurriculum {
   interviewQuestions: string[];
   evaluationCriteria: string;
   recommendedResources: Array<{ label: string; url: string }>;
-  quiz: Array<{ index: number; question: string; options: string[] }>;
+  questionBankSize?: number;
+  quiz: Array<{
+    index: number;
+    id?: string;
+    difficulty?: DifficultyLevel | 'Scenario';
+    question: string;
+    options: string[];
+  }>;
 }
 
 export interface CategoryProgress {
@@ -150,14 +183,33 @@ export interface CategoryProgress {
   proficientSkills: number;
 }
 
+export interface ReadinessDriver {
+  skillId: string;
+  skillName: string;
+  category: string;
+  status: SkillStatus;
+  validationTier: ValidationTier;
+  importanceLevel: ImportanceLevel;
+  importanceWeight: number;
+  earnedPoints: number;
+  maxPoints: number;
+  unclaimedPoints: number;
+}
+
 export interface ReadinessResult {
   overallScore: number;
+  selfAssessedScore?: number;
+  evidenceCoveragePercent?: number;
   readinessLevel: string;
   disclaimer: string;
   formulaBreakdown: {
     weightedEarned: number;
+    rawWeightedEarned?: number;
     totalWeight: number;
   };
+  explanations?: string[];
+  topDrivers?: ReadinessDriver[];
+  biggestGap?: ReadinessDriver | null;
   counts: {
     total: number;
     proficient: number;
@@ -165,8 +217,10 @@ export interface ReadinessResult {
     learning: number;
     notStarted: number;
     remaining: number;
+    selfReported?: number;
     assessmentVerified: number;
     projectDemonstrated: number;
+    unverifiedClaims?: number;
   };
   remainingHours: number;
   categories: CategoryProgress[];
@@ -177,6 +231,7 @@ export interface ReadinessResult {
     skillName: string;
     category: string;
     status: SkillStatus;
+    validationTier?: ValidationTier;
     importanceLevel: ImportanceLevel;
     importanceWeight: number;
     proficiencyLevel: DifficultyLevel;
@@ -188,13 +243,16 @@ export interface ReadinessResult {
 }
 
 export interface NextBestAction {
+  actionKey?: string;
   actionType: string;
+  decisionStep?: number;
   title: string;
   whyItMatters: string;
   estimatedTime: string;
   expectedOutcome: string;
   whereYouAre: string;
   whatHappensAfter: string;
+  reasoningFactors?: string[];
   targetPath: string;
   secondaryPath?: string;
   secondaryLabel?: string;
@@ -313,6 +371,13 @@ export interface RecommendedProject {
   difficulty: DifficultyLevel;
   estimatedTime: string;
   technologies: string[];
+  requiredSkillIds?: string[];
+  optionalSkillIds?: string[];
+  requiredMatchedSkills?: Array<{ id: string; name: string; status: string; validationTier?: string }>;
+  requiredMissingSkills?: Array<{ id: string; name: string; status: string; validationTier?: string }>;
+  optionalMatchedSkills?: Array<{ id: string; name: string; status: string }>;
+  unmetPrerequisites?: string[];
+  readinessFitLabel?: 'Ideal Next Build' | 'Stretch Build' | 'Prerequisites Needed';
   skillsDemonstrated: string[];
   implementationSteps: string[];
   matchedSkills: Array<{ name: string; status: string }>;
@@ -321,6 +386,8 @@ export interface RecommendedProject {
   recommendationReason: string;
   userStatus: 'Not Started' | 'In Progress' | 'Completed';
   repoUrl: string;
+  liveUrl?: string;
+  readmeVerified?: boolean;
 }
 
 export interface InternshipChecklistSection {
@@ -332,6 +399,7 @@ export interface InternshipChecklistSection {
     label: string;
     completed: boolean;
     notes: string;
+    evidenceUrl?: string;
   }>;
   completedCount: number;
   totalCount: number;
@@ -345,6 +413,9 @@ export interface InternshipCenterData {
   overallPrepPercent: number;
   completedItems: number;
   totalItems: number;
+  verifiedEvidenceLinks?: number;
+  reposWithUrlCount?: number;
+  categoryBreakdown?: Array<{ category: string; score: number }>;
   sections: InternshipChecklistSection[];
   projectTracker: Array<{
     id: string;
@@ -352,6 +423,8 @@ export interface InternshipCenterData {
     difficulty: DifficultyLevel;
     status: 'Not Started' | 'In Progress' | 'Completed';
     repoUrl: string;
+    liveUrl?: string;
+    readmeVerified?: boolean;
   }>;
   completedProjectsCount: number;
   personalizedActions: Array<{
@@ -363,14 +436,27 @@ export interface InternshipCenterData {
   }>;
 }
 
+export interface JdComparisonResult {
+  jobTitle: string;
+  extractedCount: number;
+  estimatedFitPercent: number;
+  coveredSkills: Array<{ skillId: string; skillName: string; status: SkillStatus; validationTier: ValidationTier; importanceLevel: ImportanceLevel }>;
+  unverifiedSkills: Array<{ skillId: string; skillName: string; status: SkillStatus; validationTier: ValidationTier }>;
+  missingSkills: Array<{ skillId: string; skillName: string; status: SkillStatus; importanceLevel: ImportanceLevel }>;
+  guidance: string;
+}
+
 export interface WeeklyPlannerTask {
   id: string;
   dayOfWeek: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday';
   title: string;
   skillName: string;
   durationMinutes: number;
+  actualMinutes?: number;
   deadline?: string;
   completed: boolean;
+  status?: 'planned' | 'completed' | 'missed' | 'rescheduled';
+  rescheduleNote?: string;
   taskType: 'study' | 'practice' | 'project' | 'review';
   sequenceOrder?: number;
 }
@@ -382,10 +468,34 @@ export interface WeeklyPlannerData {
   summary: {
     totalTasks: number;
     completedTasks: number;
+    missedTasks?: number;
+    rescheduledTasks?: number;
     completionPercent: number;
     totalPlannedHours: number;
     completedHours: number;
+    actualHours?: number;
+    dailyCapMinutes?: number;
+    minutesByDay?: Record<string, number>;
   };
+  adaptationNotes?: string[];
+}
+
+export interface MentorResponse {
+  question: string;
+  mode: 'deterministic-db-grounded';
+  llmActive: boolean;
+  answer: string;
+  reasoningFactors: string[];
+  evidenceSummary: {
+    roleName: string;
+    overallScore: number;
+    selfAssessedScore: number;
+    evidenceCoveragePercent: number;
+    completedProjectsCount: number;
+    prepPercent: number;
+  };
+  recommendedActions: Array<{ label: string; path: string }>;
+  limitationsNotice: string;
 }
 
 export interface JourneyStage {
@@ -412,6 +522,8 @@ export interface DashboardData {
   weeklyPlanPreview: WeeklyPlannerTask[];
   widgets: {
     readinessScore: number;
+    selfAssessedScore?: number;
+    evidenceCoveragePercent?: number;
     readinessLevel: string;
     skillsCompleted: number;
     skillsLearning: number;
@@ -443,4 +555,209 @@ export interface DashboardData {
     description: string;
     unlocked: boolean;
   }>;
+  dailyGrowth?: {
+    currentStreak: number;
+    longestStreak: number;
+    streakFreezes: number;
+    xpTotal: number;
+    levelInfo: {
+      level: number;
+      title: string;
+      xpTotal: number;
+      currentLevelMinXp: number;
+      nextLevelXp: number | null;
+      progressToNextPercent: number;
+    };
+    codingSolvedCount: number;
+    weeklyConsistencyPercent: number;
+    weeklyActiveDays: number;
+    missions: Array<{
+      id: string;
+      title: string;
+      missionType: string;
+      durationMinutes: number;
+      xpReward: number;
+      targetPath: string;
+      completed: boolean;
+    }>;
+    nextCodingChallenge: {
+      id: string;
+      title: string;
+      difficulty: string;
+      category: string;
+    } | null;
+    recentAchievements: Array<{
+      badge_key: string;
+      title: string;
+      description: string;
+      tier: string;
+      xp_bonus: number;
+    }>;
+  };
+}
+
+export interface EngagementSummary {
+  streak: {
+    currentStreak: number;
+    longestStreak: number;
+    streakFreezesRemaining: number;
+    timezone: string;
+    todayLocal: string;
+    streakMilestones: Array<{ days: number; reached: boolean }>;
+    weeklyConsistency: {
+      activeDays: number;
+      totalDays: number;
+      totalMeaningfulMinutes: number;
+      consistencyPercent: number;
+    };
+    calendar: Array<{
+      date: string;
+      meaningfulMinutes: number;
+      actionsCount: number;
+      active: boolean;
+      freezeUsed: boolean;
+      recoveryUsed: boolean;
+    }>;
+  };
+  levelInfo: {
+    level: number;
+    title: string;
+    xpTotal: number;
+    currentLevelMinXp: number;
+    nextLevelXp: number | null;
+    progressToNextPercent: number;
+  };
+  xpHistory: Array<{
+    id: string;
+    event_key: string;
+    source_type: string;
+    xp_amount: number;
+    summary: string;
+    created_at: string;
+  }>;
+  achievements: Array<{
+    badge_key: string;
+    title: string;
+    description: string;
+    tier: string;
+    xp_bonus: number;
+    unlocked_at: string;
+  }>;
+  missions: Array<{
+    id: string;
+    missionDate: string;
+    slotIndex: number;
+    missionKey: string;
+    missionType: string;
+    title: string;
+    objective: string;
+    targetPath: string;
+    difficulty: string;
+    durationMinutes: number;
+    xpReward: number;
+    completed: boolean;
+  }>;
+}
+
+export interface CodingProblemSummary {
+  id: string;
+  roleId: string;
+  category: string;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  title: string;
+  relatedSkillIds: string[];
+  milestoneKey: string;
+  userProgress: {
+    attempts: number;
+    accepted: boolean;
+    lastStatus: string;
+  };
+}
+
+export interface CodingProblemDetail extends CodingProblemSummary {
+  statement: string;
+  examples: Array<{ input: string; output: string; explanation?: string }>;
+  constraints: string[];
+  starterCode: Record<string, string>;
+  visibleTests: Array<{ input: unknown; expected: unknown }>;
+  hiddenTestsCount: number;
+  hints: string[];
+  expectedOutput: string;
+  editorial: string;
+}
+
+export interface DebuggingProblem {
+  id: string;
+  roleId: string;
+  language: string;
+  difficulty: string;
+  title: string;
+  buggyCode: string;
+  brokenBehavior: string;
+  hints: string[];
+  userProgress: { solved: boolean; explanationScore: number };
+}
+
+export interface RevisionItem {
+  id: string;
+  sourceType: string;
+  skillId: string | null;
+  prompt: string;
+  answerKey: string;
+  hint: string;
+  intervalDays: number;
+  repetitions: number;
+  lastAccuracy: number;
+  nextReviewDate: string;
+  isDue: boolean;
+}
+
+export interface SkillPassportData {
+  owner: {
+    name: string;
+    academicYear: string;
+    department: string;
+    college?: string;
+    targetRole: string;
+    level: number;
+    xpTotal?: number;
+    streakCount: number;
+  };
+  privacy: {
+    passportSlug: string | null;
+    passportPublic: boolean;
+    passportShowProjects: boolean;
+    passportShowScores: boolean;
+  };
+  verifiedSkills: Array<{
+    skillId: string;
+    skillName: string;
+    category: string;
+    status: SkillStatus;
+    validationTier: ValidationTier;
+    verificationMethod: string;
+    quizScore: number | null;
+    verifiedAt: string;
+  }>;
+  demonstratedProjects: Array<{
+    id: string;
+    title: string;
+    difficulty: string;
+    technologies: string[];
+    repoUrl: string;
+    liveUrl?: string;
+    completedAt: string;
+  }>;
+  achievements: Array<{
+    badge_key: string;
+    title: string;
+    description: string;
+    tier: string;
+    unlocked_at: string;
+  }>;
+  codingPerformance: {
+    acceptedCodingSolutions: number;
+    debuggingChallengesSolved: number;
+    projectReviewsCompleted: number;
+  };
 }

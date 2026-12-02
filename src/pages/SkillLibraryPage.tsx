@@ -3,12 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowRight, Bookmark, BookOpen, CheckCircle2, Library, Play, Search, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import type { CareerRole, SkillLibrarySummary } from '../types';
 import { Badge, Button, Card, EmptyState, PageLoader } from '../components/ui/Primitives';
 
 const SKILL_BOOKMARKS_KEY = 'careerpath_skill_bookmarks';
 
 export function SkillLibraryPage() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [skills, setSkills] = useState<SkillLibrarySummary[]>([]);
   const [roles, setRoles] = useState<CareerRole[]>([]);
@@ -35,17 +37,28 @@ export function SkillLibraryPage() {
       .then(([skRes, rRes]) => {
         setSkills(skRes.skills);
         setRoles(rRes.roles);
+        const serverBookmarks = skRes.skills.filter((s) => s.bookmarked).map((s) => s.id);
+        if (user && serverBookmarks.length > 0) {
+          setBookmarks(serverBookmarks);
+        }
       })
       .catch(() => toast.error('Failed to load Learning Hub'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [user]);
 
-  const toggleBookmark = (id: string) => {
+  const toggleBookmark = async (id: string) => {
     setBookmarks((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       localStorage.setItem(SKILL_BOOKMARKS_KEY, JSON.stringify(next));
       return next;
     });
+    if (user) {
+      try {
+        await api.skills.toggleBookmark(id);
+      } catch {
+        // Keep optimistic UI state on transient failure
+      }
+    }
   };
 
   const continueSkill = useMemo(() => {
@@ -213,8 +226,13 @@ export function SkillLibraryPage() {
                   <p className="mt-2 text-xs sm:text-sm text-secondary line-clamp-2">{sk.description}</p>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-borderc flex items-center justify-between">
-                  <span className="text-xs text-muted">~{sk.estimatedHours} hrs</span>
+                <div className="mt-4 pt-3 border-t border-borderc flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-muted">
+                    <span>~{sk.estimatedHours} hrs</span>
+                    {sk.contentDepth === 'full_lesson' && (
+                      <Badge variant="violet">Full Lesson</Badge>
+                    )}
+                  </div>
                   <Link to={`/skills/${sk.id}`}>
                     <Button size="sm" variant="outline">
                       <BookOpen className="h-3.5 w-3.5" /> Open Lesson <ArrowRight className="h-3.5 w-3.5" />

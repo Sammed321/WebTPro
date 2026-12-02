@@ -12,6 +12,7 @@ export function ProjectsPage() {
   const [difficulty, setDifficulty] = useState('All');
   const [selected, setSelected] = useState<RecommendedProject | null>(null);
   const [repoDraft, setRepoDraft] = useState('');
+  const [liveDraft, setLiveDraft] = useState('');
   const [saving, setSaving] = useState(false);
 
   const loadProjects = useCallback(async (nextScope: 'role' | 'all') => {
@@ -37,16 +38,21 @@ export function ProjectsPage() {
   const handleStatusUpdate = async (
     projectId: string,
     status: 'Not Started' | 'In Progress' | 'Completed',
-    repoUrl?: string
+    repoUrl?: string,
+    liveUrl?: string
   ) => {
     setSaving(true);
     try {
-      const res = await api.projects.updateStatus(projectId, status, repoUrl);
+      const res = await api.projects.updateStatus(projectId, status, repoUrl, liveUrl);
       setProjects((prev) =>
-        prev.map((p) => (p.id === projectId ? { ...p, userStatus: status, repoUrl: res.repoUrl } : p))
+        prev.map((p) =>
+          p.id === projectId ? { ...p, userStatus: status, repoUrl: res.repoUrl, liveUrl: res.liveUrl } : p
+        )
       );
       if (selected?.id === projectId) {
-        setSelected((prev) => (prev ? { ...prev, userStatus: status, repoUrl: res.repoUrl } : null));
+        setSelected((prev) =>
+          prev ? { ...prev, userStatus: status, repoUrl: res.repoUrl, liveUrl: res.liveUrl } : null
+        );
       }
       toast.success(`Project marked as ${status}`);
     } catch (err) {
@@ -115,18 +121,33 @@ export function ProjectsPage() {
             <Card key={proj.id} interactive className="flex flex-col justify-between">
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <Badge
-                    variant={
-                      proj.difficulty === 'Beginner'
-                        ? 'emerald'
-                        : proj.difficulty === 'Intermediate'
-                          ? 'cyan'
-                          : 'amber'
-                    }
-                  >
-                    {proj.difficulty}
-                  </Badge>
-                  <Badge variant="yellow">{proj.matchPercentage}% Skill Match</Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={
+                        proj.difficulty === 'Beginner'
+                          ? 'emerald'
+                          : proj.difficulty === 'Intermediate'
+                            ? 'cyan'
+                            : 'amber'
+                      }
+                    >
+                      {proj.difficulty}
+                    </Badge>
+                    {proj.readinessFitLabel && (
+                      <Badge
+                        variant={
+                          proj.readinessFitLabel === 'Ideal Next Build'
+                            ? 'emerald'
+                            : proj.readinessFitLabel === 'Stretch Build'
+                              ? 'violet'
+                              : 'neutral'
+                        }
+                      >
+                        {proj.readinessFitLabel}
+                      </Badge>
+                    )}
+                  </div>
+                  <Badge variant="yellow">{proj.matchPercentage}% Match</Badge>
                 </div>
 
                 <div>
@@ -159,6 +180,7 @@ export function ProjectsPage() {
                   onClick={() => {
                     setSelected(proj);
                     setRepoDraft(proj.repoUrl || '');
+                    setLiveDraft(proj.liveUrl || '');
                   }}
                 >
                   View Guide <ArrowRight className="h-3.5 w-3.5" />
@@ -216,13 +238,26 @@ export function ProjectsPage() {
             </div>
 
             <div className="pt-4 border-t border-borderc space-y-3">
-              <label className="block text-xs font-semibold text-secondary">GitHub Repository URL (optional)</label>
-              <input
-                value={repoDraft}
-                onChange={(e) => setRepoDraft(e.target.value)}
-                placeholder="https://github.com/username/project-repo"
-                className="w-full rounded-xl border border-borderc bg-canvas px-3.5 py-2.5 text-sm text-primary focus:border-[#F9D83D] focus:outline-none"
-              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-secondary mb-1">GitHub Repository URL (optional)</label>
+                  <input
+                    value={repoDraft}
+                    onChange={(e) => setRepoDraft(e.target.value)}
+                    placeholder="https://github.com/username/project-repo"
+                    className="w-full rounded-xl border border-borderc bg-canvas px-3.5 py-2.5 text-sm text-primary focus:border-[#F9D83D] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-secondary mb-1">Live Demo URL (optional)</label>
+                  <input
+                    value={liveDraft}
+                    onChange={(e) => setLiveDraft(e.target.value)}
+                    placeholder="https://your-demo.vercel.app"
+                    className="w-full rounded-xl border border-borderc bg-canvas px-3.5 py-2.5 text-sm text-primary focus:border-[#F9D83D] focus:outline-none"
+                  />
+                </div>
+              </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {(['Not Started', 'In Progress', 'Completed'] as const).map((st) => (
                   <Button
@@ -230,7 +265,7 @@ export function ProjectsPage() {
                     size="sm"
                     variant={selected.userStatus === st ? 'primary' : 'outline'}
                     disabled={saving}
-                    onClick={() => handleStatusUpdate(selected.id, st, repoDraft)}
+                    onClick={() => handleStatusUpdate(selected.id, st, repoDraft, liveDraft)}
                   >
                     {st}
                   </Button>

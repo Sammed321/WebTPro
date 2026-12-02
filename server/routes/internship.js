@@ -1,14 +1,15 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { db } from '../db/sqlite.js';
-import { requireAuth, logUserActivity } from '../middleware/auth.js';
+import { db } from '../db/adapter.js';
+import { asyncHandler } from '../middleware/asyncHandler.js';
+import { requireAuth, logUserActivity, isSafeHttpUrl } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { computeReadiness } from '../services/readinessEngine.js';
 
 const router = express.Router();
 
-const INTERNSHIP_SECTIONS = [
+export const INTERNSHIP_SECTIONS = [
   {
     id: 'resume',
     title: 'Resume Readiness Checklist',
@@ -88,154 +89,306 @@ const INTERNSHIP_SECTIONS = [
   },
 ];
 
+export function getTotalChecklistItems() {
+  return INTERNSHIP_SECTIONS.reduce((sum, sec) => sum + sec.items.length, 0);
+}
+
 const toggleItemSchema = z.object({
   section: z.string().min(1),
   itemKey: z.string().min(1),
   completed: z.boolean(),
-  notes: z.string().optional(),
+  notes: z.string().max(400).optional(),
+  evidenceUrl: z
+    .string()
+    .trim()
+    .refine(isSafeHttpUrl, 'Enter a valid http(s) evidence URL or leave blank')
+    .optional(),
 });
 
-router.get('/', requireAuth, (req, res) => {
-  const roleId = req.user.active_role_id || 'fullstack-web-developer';
-  const role = db.prepare('SELECT * FROM career_roles WHERE id = ?').get(roleId);
-  const skills = db.prepare('SELECT * FROM skills WHERE role_id = ?').all(roleId);
-  const userSkillRows = db.prepare('SELECT skill_id, status FROM user_skills WHERE user_id = ?').all(req.user.id);
-  const userSkillMap = {};
-  for (const r of userSkillRows) userSkillMap[r.skill_id] = r.status;
+const jdCompareSchema = z.object({
+  jobTitle: z.string().trim().max(120).optional().default('Target Software / Tech Intern'),
+  description: z.string().trim().min(15, 'Paste at least a short internship description (15+ characters)').max(6000),
+});
 
-  const readiness = computeReadiness(skills, userSkillMap);
+router.get(
+  '/',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const roleId = req.user.active_role_id || 'fullstack-web-developer';
+    const role = await db.get('SELECT * FROM career_roles WHERE id = ?', roleId);
+    const skills = await db.all('SELECT * FROM skills WHERE role_id = ?', roleId);
+    const userSkillRows = await db.all('SELECT * FROM user_skills WHERE user_id = ?', req.user.id);
+    const userSkillMap = {};
+    const userEvidenceMap = {};
+    for (const r of userSkillRows) {
+      userSkillMap[r.skill_id] = r.status;
+      userEvidenceMap[r.skill_id] = {
+        validationTier: r.validation_tier || 'self_reported',
+        quizScore: r.quiz_score ?? null,
+        practicalDone: Boolean(r.practical_done),
+        miniProjectDone: Boolean(r.mini_project_done),
+      };
+    }
 
-  const savedRows = db
-    .prepare('SELECT section, item_key, completed, notes FROM internship_prep_items WHERE user_id = ?')
-    .all(req.user.id);
-  const savedMap = new Map(savedRows.map((r) => [`${r.section}:${r.item_key}`, r]));
+    const readiness = computeReadiness(skills, userSkillMap, userEvidenceMap);
 
-  let totalItems = 0;
-  let completedItems = 0;
+    const savedRows = await db.all(
+      'SELECT section, item_key, completed, notes, evidence_url FROM internship_prep_items WHERE user_id = ?',
+      req.user.id
+    );
+    const savedMap = new Map(savedRows.map((r) => [`${r.section}:${r.item_key}`, r]));
 
-  const sections = INTERNSHIP_SECTIONS.map((sec) => {
-    const items = sec.items.map((item) => {
-      totalItems += 1;
-      const saved = savedMap.get(`${sec.id}:${item.key}`);
-      const done = Boolean(saved?.completed);
-      if (done) completedItems += 1;
+    let totalItems = 0;
+    let completedItems = 0;
+    let verifiedEvidenceLinks = 0;
+
+    const sections = INTERNSHIP_SECTIONS.map((sec) => {
+      const items = sec.items.map((item) => {
+        totalItems += 1;
+        const saved = savedMap.get(`${sec.id}:${item.key}`);
+        const done = Boolean(saved?.completed);
+        const evUrl = saved?.evidence_url || '';
+        if (done) completedItems += 1;
+        if (evUrl) verifiedEvidenceLinks += 1;
+        return {
+          ...item,
+          completed: done,
+          notes: saved?.notes || '',
+          evidenceUrl: evUrl,
+        };
+      });
+      const secDone = items.filter((i) => i.completed).length;
       return {
-        ...item,
-        completed: done,
-        notes: saved?.notes || '',
+        ...sec,
+        items,
+        completedCount: secDone,
+        totalCount: items.length,
+        progressPercent: items.length > 0 ? Math.round((secDone / items.length) * 100) : 0,
       };
     });
-    const secDone = items.filter((i) => i.completed).length;
-    return {
-      ...sec,
-      items,
-      completedCount: secDone,
-      totalCount: items.length,
-      progressPercent: items.length > 0 ? Math.round((secDone / items.length) * 100) : 0,
-    };
-  });
 
-  // Live project completion tracker from user_projects + role projects
-  const roleProjects = db.prepare('SELECT id, title, difficulty FROM projects WHERE role_id = ?').all(roleId);
-  const trackedRows = db
-    .prepare(
-      `SELECT up.project_id, up.status, up.repo_url, p.title, p.difficulty
+    const roleProjects = await db.all('SELECT id, title, difficulty FROM projects WHERE role_id = ?', roleId);
+    const trackedRows = await db.all(
+      `SELECT up.project_id, up.status, up.repo_url, up.live_url, up.readme_verified, p.title, p.difficulty
        FROM user_projects up
        JOIN projects p ON p.id = up.project_id
-       WHERE up.user_id = ?`
-    )
-    .all(req.user.id);
+       WHERE up.user_id = ?`,
+      req.user.id
+    );
 
-  const trackedMap = new Map(trackedRows.map((t) => [t.project_id, t]));
-  const projectTracker = roleProjects.map((p) => {
-    const t = trackedMap.get(p.id);
-    return {
-      id: p.id,
-      title: p.title,
-      difficulty: p.difficulty,
-      status: t?.status || 'Not Started',
-      repoUrl: t?.repo_url || '',
+    const trackedMap = new Map(trackedRows.map((t) => [t.project_id, t]));
+    const projectTracker = roleProjects.map((p) => {
+      const t = trackedMap.get(p.id);
+      return {
+        id: p.id,
+        title: p.title,
+        difficulty: p.difficulty,
+        status: t?.status || 'Not Started',
+        repoUrl: t?.repo_url || '',
+        liveUrl: t?.live_url || '',
+        readmeVerified: Boolean(t?.readme_verified),
+      };
+    });
+
+    const completedProjectsCount = trackedRows.filter((t) => t.status === 'Completed').length;
+    const reposWithUrlCount = trackedRows.filter((t) => t.status === 'Completed' && Boolean(t.repo_url)).length;
+    const overallPrepPercent = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+
+    const personalizedActions = [];
+    if (readiness.overallScore < 55) {
+      personalizedActions.push({
+        priority: 'High',
+        title: `Close & verify foundational ${role?.role_name || 'role'} skills first`,
+        detail: `Your evidence-adjusted skill readiness is ${readiness.overallScore}%. Prioritize ${readiness.criticalMissingSkills
+          .slice(0, 2)
+          .map((s) => s.skillName)
+          .join(' and ')} before mass-applying.`,
+        actionPath: '/assessment',
+        actionLabel: 'Open Skill Assessment',
+      });
+    } else {
+      personalizedActions.push({
+        priority: 'Medium',
+        title: 'Convert technical readiness into interview proof',
+        detail: `At ${readiness.overallScore}% readiness, back up resume bullets with live demo links and timed mock explanations.`,
+        actionPath: '/roadmap',
+        actionLabel: 'Review Roadmap',
+      });
+    }
+
+    if (completedProjectsCount < 2) {
+      personalizedActions.push({
+        priority: 'High',
+        title: `Ship ${2 - completedProjectsCount} more deployed portfolio project(s) with repo links`,
+        detail: `You have ${completedProjectsCount} completed project(s) (${reposWithUrlCount} with verified GitHub link). Ship 2 complete projects for stronger shortlisting.`,
+        actionPath: '/projects',
+        actionLabel: 'Browse Recommended Projects',
+      });
+    }
+
+    const dsaSection = sections.find((s) => s.id === 'dsa');
+    if (dsaSection && dsaSection.progressPercent < 60) {
+      personalizedActions.push({
+        priority: 'Medium',
+        title: 'Advance core DSA topics for online assessments',
+        detail: `DSA tracker is at ${dsaSection.progressPercent}%. Focus next on Arrays/Hashing and Trees/Graphs fundamentals.`,
+        actionPath: '/resources',
+        actionLabel: 'Open DSA Resources',
+      });
+    }
+
+    const categoryBreakdown = [
+      { category: 'Technical Skills (Verified)', score: readiness.overallScore },
+      { category: 'Portfolio Projects', score: Math.min(100, Math.round((completedProjectsCount / 2) * 100)) },
+      ...sections.map((s) => ({ category: s.title.replace(' Checklist', '').replace(' Tracker', ''), score: s.progressPercent })),
+    ];
+
+    res.json({
+      roleName: role?.role_name || 'Target Role',
+      readinessScore: readiness.overallScore,
+      readinessLevel: readiness.readinessLevel,
+      overallPrepPercent,
+      completedItems,
+      totalItems,
+      verifiedEvidenceLinks,
+      reposWithUrlCount,
+      categoryBreakdown,
+      sections,
+      projectTracker,
+      completedProjectsCount,
+      personalizedActions,
+    });
+  })
+);
+
+router.put(
+  '/item',
+  requireAuth,
+  validateBody(toggleItemSchema),
+  asyncHandler(async (req, res) => {
+    const { section, itemKey, completed, notes = '', evidenceUrl = '' } = req.validatedBody;
+    await db.run(
+      `INSERT INTO internship_prep_items (id, user_id, section, item_key, completed, notes, evidence_url, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id, section, item_key) DO UPDATE SET
+         completed = excluded.completed,
+         notes = excluded.notes,
+         evidence_url = excluded.evidence_url,
+         updated_at = CURRENT_TIMESTAMP`,
+      crypto.randomUUID(),
+      req.user.id,
+      section,
+      itemKey,
+      db.bool(completed),
+      notes,
+      evidenceUrl
+    );
+
+    if (completed) {
+      await logUserActivity(req.user.id, 'internship_prep', `Completed internship prep item (${section})`, 15);
+    }
+
+    res.json({ ok: true, section, itemKey, completed, notes, evidenceUrl });
+  })
+);
+
+router.post(
+  '/compare-jd',
+  requireAuth,
+  validateBody(jdCompareSchema),
+  asyncHandler(async (req, res) => {
+    const { jobTitle, description } = req.validatedBody;
+    const textLower = description.toLowerCase();
+
+    const allSkills = await db.all('SELECT * FROM skills ORDER BY sequence_order ASC');
+    const userSkillRows = await db.all('SELECT * FROM user_skills WHERE user_id = ?', req.user.id);
+    const userMap = new Map(userSkillRows.map((u) => [u.skill_id, u]));
+
+    // Deduplicate skills by lowercase canonical skill_name, preferring active role skills if duplicate
+    const activeRoleId = req.user.active_role_id || 'fullstack-web-developer';
+    const sorted = [...allSkills].sort((a, b) =>
+      a.role_id === activeRoleId && b.role_id !== activeRoleId ? -1 : b.role_id === activeRoleId && a.role_id !== activeRoleId ? 1 : 0
+    );
+
+    const matchedByName = new Map();
+    const matchedConcepts = new Set();
+    const SYNONYMS = {
+      javascript: ['javascript', 'es6', 'js'],
+      typescript: ['typescript', 'ts'],
+      react: ['react', 'reactjs', 'react.js'],
+      'node.js': ['node.js', 'nodejs', 'node'],
+      'express.js': ['express', 'expressjs', 'express.js'],
+      postgresql: ['postgres', 'postgresql'],
+      sql: ['sql', 'mysql', 'sqlite'],
+      python: ['python'],
+      git: ['git', 'github'],
+      docker: ['docker', 'container'],
+      kubernetes: ['kubernetes', 'k8s'],
+      'rest apis': ['rest', 'restful'],
+      html: ['html', 'html5'],
+      css: ['css', 'css3', 'tailwind'],
+      'data structures and algorithms': ['dsa', 'data structures', 'algorithms', 'leetcode'],
     };
-  });
 
-  const completedProjectsCount = trackedRows.filter((t) => t.status === 'Completed').length;
+    for (const sk of sorted) {
+      const nameLower = sk.skill_name.toLowerCase();
+      if (matchedByName.has(nameLower)) continue;
 
-  // Personalized recommendations grounded in actual readiness score + checklist state
-  const personalizedActions = [];
-  if (readiness.overallScore < 50) {
-    personalizedActions.push({
-      priority: 'High',
-      title: `Close foundational ${role?.role_name || 'role'} skill gaps first`,
-      detail: `Your skill readiness is ${readiness.overallScore}% (${readiness.readinessLevel}). Prioritize ${readiness.criticalMissingSkills
-        .slice(0, 2)
-        .map((s) => s.skillName)
-        .join(' and ')} before mass-applying.`,
-      actionPath: '/assessment',
-      actionLabel: 'Open Skill Assessment',
+      let matchedConcept = null;
+      if (new RegExp(`\\b${nameLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(textLower)) {
+        matchedConcept = nameLower;
+      } else {
+        for (const [concept, list] of Object.entries(SYNONYMS)) {
+          const skillRelatesToConcept =
+            nameLower === concept ||
+            nameLower.startsWith(`${concept} `) ||
+            nameLower.includes(`(${concept})`) ||
+            (concept === 'git' && nameLower.startsWith('git'));
+          if (
+            skillRelatesToConcept &&
+            list.some((term) => new RegExp(`\\b${term.replace('.', '\\.')}\\b`, 'i').test(textLower))
+          ) {
+            matchedConcept = concept;
+            break;
+          }
+        }
+      }
+
+      if (matchedConcept && !matchedConcepts.has(matchedConcept)) {
+        matchedConcepts.add(matchedConcept);
+        const userEntry = userMap.get(sk.id);
+        matchedByName.set(nameLower, {
+          skillId: sk.id,
+          skillName: sk.skill_name,
+          status: userEntry?.status || 'Not Started',
+          validationTier: userEntry?.validation_tier || 'self_reported',
+          importanceLevel: sk.importance_level,
+        });
+      }
+    }
+
+    const extracted = Array.from(matchedByName.values());
+    const covered = extracted.filter((s) => s.status === 'Proficient' || s.status === 'Familiar');
+    const unverifiedCovered = covered.filter((s) => s.validationTier === 'self_reported');
+    const missing = extracted.filter((s) => s.status === 'Not Started' || s.status === 'Currently Learning');
+
+    const fitPercent = extracted.length > 0 ? Math.round((covered.length / extracted.length) * 100) : 0;
+
+    res.json({
+      jobTitle,
+      extractedCount: extracted.length,
+      estimatedFitPercent: fitPercent,
+      coveredSkills: covered,
+      unverifiedSkills: unverifiedCovered,
+      missingSkills: missing,
+      guidance:
+        extracted.length === 0
+          ? 'No recognizable technical keywords were matched in this paste. Include languages, frameworks, databases, or tools from the job posting.'
+          : missing.length === 0 && unverifiedCovered.length === 0
+            ? `Strong match (${fitPercent}%): every matched requirement is backed by your assessed/verified skills.`
+            : `You cover ${covered.length} of ${extracted.length} extracted requirements. Next steps: close ${missing.slice(0, 3).map((m) => m.skillName).join(', ') || 'none'} and verify self-reported skills with quizzes or projects.`,
     });
-  } else {
-    personalizedActions.push({
-      priority: 'Medium',
-      title: 'Convert technical readiness into interview proof',
-      detail: `At ${readiness.overallScore}% readiness (${readiness.readinessLevel}), strengthen your resume bullets and run mock interviews explaining your system choices.`,
-      actionPath: '/roadmap',
-      actionLabel: 'Review Roadmap',
-    });
-  }
-
-  if (completedProjectsCount < 2) {
-    personalizedActions.push({
-      priority: 'High',
-      title: `Ship ${2 - completedProjectsCount} more deployed portfolio project(s)`,
-      detail: `You currently have ${completedProjectsCount} completed tracked project(s). Having 2 live projects with clean GitHub READMEs significantly improves internship shortlisting.`,
-      actionPath: '/projects',
-      actionLabel: 'Browse Recommended Projects',
-    });
-  }
-
-  const dsaSection = sections.find((s) => s.id === 'dsa');
-  if (dsaSection && dsaSection.progressPercent < 60) {
-    personalizedActions.push({
-      priority: 'Medium',
-      title: 'Advance core DSA topics for online assessments',
-      detail: `DSA tracker is at ${dsaSection.progressPercent}%. Focus next on Arrays/Hashing and Trees/Graphs fundamentals.`,
-      actionPath: '/resources',
-      actionLabel: 'Open DSA Resources',
-    });
-  }
-
-  const overallPrepPercent = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
-
-  res.json({
-    roleName: role?.role_name || 'Target Role',
-    readinessScore: readiness.overallScore,
-    readinessLevel: readiness.readinessLevel,
-    overallPrepPercent,
-    completedItems,
-    totalItems,
-    sections,
-    projectTracker,
-    completedProjectsCount,
-    personalizedActions,
-  });
-});
-
-router.put('/item', requireAuth, validateBody(toggleItemSchema), (req, res) => {
-  const { section, itemKey, completed, notes = '' } = req.validatedBody;
-  db.prepare(`
-    INSERT INTO internship_prep_items (id, user_id, section, item_key, completed, notes, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(user_id, section, item_key) DO UPDATE SET
-      completed = excluded.completed,
-      notes = excluded.notes,
-      updated_at = datetime('now')
-  `).run(crypto.randomUUID(), req.user.id, section, itemKey, completed ? 1 : 0, notes);
-
-  if (completed) {
-    logUserActivity(req.user.id, 'internship_prep', `Completed internship prep item (${section})`, 15);
-  }
-
-  res.json({ ok: true, section, itemKey, completed });
-});
+  })
+);
 
 export default router;

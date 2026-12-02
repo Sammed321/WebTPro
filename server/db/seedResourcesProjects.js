@@ -1211,3 +1211,43 @@ export const PROJECTS = [
     ]
   ),
 ];
+
+import { SKILLS } from './seedRoles.js';
+
+const OPTIONAL_TECH_HINTS = [
+  'git',
+  'github',
+  'deployment',
+  'testing',
+  'reproducible',
+  'storytelling',
+  'monitoring',
+  'handoff',
+];
+
+for (const proj of PROJECTS) {
+  const roleSkills = SKILLS.filter((s) => s.roleId === proj.roleId);
+  const byName = new Map(roleSkills.map((s) => [s.skillName.toLowerCase(), s.id]));
+  const matchedIds = proj.technologies
+    .map((t) => byName.get(String(t).toLowerCase()))
+    .filter(Boolean);
+
+  const requiredIds = [];
+  const optionalIds = [];
+  matchedIds.forEach((id, idx) => {
+    const sk = roleSkills.find((s) => s.id === id);
+    const nameLower = (sk?.skillName || '').toLowerCase();
+    const looksOptional =
+      sk?.importanceLevel === 'Optional' ||
+      (idx >= 2 && OPTIONAL_TECH_HINTS.some((hint) => nameLower.includes(hint)));
+    if (looksOptional) optionalIds.push(id);
+    else requiredIds.push(id);
+  });
+
+  if (requiredIds.length === 0 && optionalIds.length > 0) {
+    requiredIds.push(optionalIds.shift());
+  }
+
+  proj.requiredSkillIds = requiredIds;
+  proj.optionalSkillIds = optionalIds;
+}

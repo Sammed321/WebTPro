@@ -24,6 +24,11 @@ import { InternshipCenterPage } from './pages/InternshipCenterPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { HelpCenterPage } from './pages/HelpCenterPage';
+import { MentorPage } from './pages/MentorPage';
+import { GrowthPage } from './pages/GrowthPage';
+import { ArenaPage } from './pages/ArenaPage';
+import { CareerStudioPage } from './pages/CareerStudioPage';
+import { PublicPassportPage } from './pages/PublicPassportPage';
 
 function ProtectedAppRoute({
   children,
@@ -74,6 +79,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/passport/:slug" element={<PublicPassportPage />} />
             <Route
               path="/onboarding"
               element={
@@ -163,6 +169,38 @@ export default function App() {
               element={
                 <ProtectedAppRoute>
                   <RoadmapPage />
+                </ProtectedAppRoute>
+              }
+            />
+            <Route
+              path="/mentor"
+              element={
+                <ProtectedAppRoute>
+                  <MentorPage />
+                </ProtectedAppRoute>
+              }
+            />
+            <Route
+              path="/growth"
+              element={
+                <ProtectedAppRoute>
+                  <GrowthPage />
+                </ProtectedAppRoute>
+              }
+            />
+            <Route
+              path="/arena"
+              element={
+                <ProtectedAppRoute>
+                  <ArenaPage />
+                </ProtectedAppRoute>
+              }
+            />
+            <Route
+              path="/career-studio"
+              element={
+                <ProtectedAppRoute>
+                  <CareerStudioPage />
                 </ProtectedAppRoute>
               }
             />

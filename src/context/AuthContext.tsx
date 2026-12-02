@@ -1,13 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from '../lib/api';
-import type { LearningMode, User } from '../types';
+import type { DemoPersonaKey, LearningMode, User } from '../types';
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   signup: (payload: Parameters<typeof api.auth.signup>[0]) => Promise<User>;
-  loginDemo: () => Promise<User>;
+  loginDemo: (persona?: DemoPersonaKey) => Promise<User>;
+  resetDemo: (persona?: DemoPersonaKey) => Promise<User>;
   loginGoogleDemo: (email: string, name: string) => Promise<{ user: User; notice?: string }>;
   updateProfile: (payload: Partial<User>) => Promise<User>;
   setLearningMode: (mode: LearningMode) => Promise<User>;
@@ -58,8 +59,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
-  const loginDemo = async () => {
-    const res = await api.auth.demoLogin();
+  const loginDemo = async (persona: DemoPersonaKey = 'intermediate') => {
+    const res = await api.auth.demoLogin(persona);
+    setStoredToken(res.token);
+    setUser(res.user);
+    return res.user;
+  };
+
+  const resetDemo = async (persona?: DemoPersonaKey) => {
+    const res = await api.auth.resetDemo(persona);
     setStoredToken(res.token);
     setUser(res.user);
     return res.user;
@@ -101,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         loginDemo,
+        resetDemo,
         loginGoogleDemo,
         updateProfile,
         setLearningMode,

@@ -1,0 +1,26 @@
+-- Migration 002 Rollback (DOWN)
+DROP TABLE IF EXISTS public.mock_interview_sessions;
+DROP TABLE IF EXISTS public.project_reviews;
+DROP TABLE IF EXISTS public.jd_analyses;
+DROP TABLE IF EXISTS public.revision_attempts;
+DROP TABLE IF EXISTS public.revision_items;
+DROP TABLE IF EXISTS public.debugging_submissions;
+DROP TABLE IF EXISTS public.debugging_problems;
+DROP TABLE IF EXISTS public.coding_submissions;
+DROP TABLE IF EXISTS public.coding_problems;
+DROP TABLE IF EXISTS public.daily_missions;
+DROP TABLE IF EXISTS public.user_achievements;
+DROP TABLE IF EXISTS public.xp_ledger;
+DROP TABLE IF EXISTS public.user_daily_activity_rollup;
+
+ALTER TABLE IF EXISTS public.users
+  DROP COLUMN IF EXISTS xp_total,
+  DROP COLUMN IF EXISTS level,
+  DROP COLUMN IF EXISTS longest_streak,
+  DROP COLUMN IF EXISTS streak_freezes,
+  DROP COLUMN IF EXISTS last_freeze_used_date,
+  DROP COLUMN IF EXISTS timezone,
+  DROP COLUMN IF EXISTS passport_slug,
+  DROP COLUMN IF EXISTS passport_public,
+  DROP COLUMN IF EXISTS passport_show_projects,
+  DROP COLUMN IF EXISTS passport_show_scores;
